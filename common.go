@@ -30,7 +30,6 @@ type Message struct {
 	// section_id is used to distinguish the context sections of the session history. The same section
 	// is one context.
 	SectionID string `json:"section_id"`
-	BotID     string `json:"bot_id"`
 	ChatID    string `json:"chat_id"`
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`

@@ -15,7 +15,6 @@ func mockWorkflow(id string) *WorkflowInfo {
 		WorkflowName: randomString(10),
 		Description:  randomString(10),
 		IconURL:      randomString(10),
-		AppID:        randomString(10),
 	}
 }
 

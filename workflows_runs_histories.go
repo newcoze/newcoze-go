@@ -84,9 +84,6 @@ type WorkflowRunHistory struct {
 	// Execute status: success: Execution succeeded. running: Execution in progress. fail: Execution failed.
 	ExecuteStatus WorkflowExecuteStatus `json:"execute_status"`
 
-	// The Bot ID specified when executing the workflow. Returns 0 if no Bot ID was specified.
-	BotID string `json:"bot_id"`
-
 	// The release connector ID of the agent. By default, only the Agent as API connector is
 	// displayed, and the connector ID is 1024.
 	ConnectorID string `json:"connector_id"`

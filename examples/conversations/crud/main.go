@@ -13,14 +13,13 @@ func main() {
 	// Get an access_token through personal access token or oauth.
 	token := os.Getenv("COZE_API_TOKEN")
 	authCli := coze.NewTokenAuth(token)
-	botID := os.Getenv("COZE_BOT_ID")
 
 	// Init the Coze client through the access_token.
 	cozeCli := coze.NewCozeAPI(authCli, coze.WithBaseURL(os.Getenv("COZE_API_BASE")))
 
 	ctx := context.Background()
 	// Create a new conversation
-	resp, err := cozeCli.Conversations.Create(ctx, &coze.CreateConversationsReq{BotID: botID})
+	resp, err := cozeCli.Conversations.Create(ctx, &coze.CreateConversationsReq{})
 	if err != nil {
 		fmt.Println("Error creating conversation:", err)
 		return

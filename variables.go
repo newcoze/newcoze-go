@@ -45,8 +45,6 @@ type VariableValue struct {
 type RetrieveVariablesReq struct {
 	ConnectorUID string   `query:"connector_uid" json:"-"`    // Required: Unique identifier for the connector
 	Keywords     []string `query:"keywords" sep:"," json:"-"` // Required: List of variable keywords to retrieve
-	AppID        *string  `query:"app_id" json:"-"`           // Optional: Application ID filter
-	BotID        *string  `query:"bot_id" json:"-"`           // Optional: Bot ID filter
 	ConnectorID  *string  `query:"connector_id" json:"-"`     // Optional: Connector ID filter
 }
 
@@ -59,8 +57,6 @@ type RetrieveVariablesResp struct {
 type UpdateVariablesReq struct {
 	ConnectorUID string          `json:"connector_uid"`          // Required: Unique identifier for the connector
 	Data         []VariableValue `json:"data"`                   // Required: List of variable values to update
-	AppID        *string         `json:"app_id,omitempty"`       // Optional: Application ID filter
-	BotID        *string         `json:"bot_id,omitempty"`       // Optional: Bot ID filter
 	ConnectorID  *string         `json:"connector_id,omitempty"` // Optional: Connector ID filter
 }
 

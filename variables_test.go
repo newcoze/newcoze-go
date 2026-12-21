@@ -17,11 +17,9 @@ func Test_Variables(t *testing.T) {
 		t.Run("success", func(t *testing.T) {
 			connectorUID := randomString(10)
 			keywords := []string{randomString(10), randomString(10)}
-			appID := randomString(10)
 			variables := newVariables(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
 				as.Equal(connectorUID, req.URL.Query().Get("connector_uid"))
 				as.Equal(strings.Join(keywords, ","), req.URL.Query().Get("keywords"))
-				as.Equal(appID, req.URL.Query().Get("app_id"))
 				return mockResponse(http.StatusOK, &retrieveVariablesResp{
 					Data: &RetrieveVariablesResp{
 						Items: []*VariableValue{
@@ -33,7 +31,6 @@ func Test_Variables(t *testing.T) {
 			res, err := variables.Retrieve(context.Background(), &RetrieveVariablesReq{
 				ConnectorUID: connectorUID,
 				Keywords:     keywords,
-				AppID:        ptr(appID),
 			})
 			as.Nil(err)
 			as.NotNil(res)

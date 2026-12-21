@@ -5,10 +5,22 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 )
+
+func mockStreamResponse(data string) (*http.Response, error) {
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Body:       io.NopCloser(strings.NewReader(data)),
+		Header: http.Header{
+			httpLogIDKey:   []string{"test_log_id"},
+			"Content-Type": []string{"text/event-stream"},
+		},
+	}, nil
+}
 
 func TestWorkflowsChat(t *testing.T) {
 	as := assert.New(t)
@@ -17,7 +29,7 @@ func TestWorkflowsChat(t *testing.T) {
 			as.Equal(http.MethodPost, req.Method)
 			as.Equal("/v1/workflows/chat", req.URL.Path)
 			return mockStreamResponse(`event: conversation.chat.created
-data: {"id":"chat1","conversation_id":"test_conversation_id","bot_id":"bot1","status":"created"}
+data: {"id":"chat1","conversation_id":"test_conversation_id","status":"created"}
 
 event: conversation.message.delta
 data: {"id":"msg1","conversation_id":"test_conversation_id","role":"assistant","content":"Hello"}

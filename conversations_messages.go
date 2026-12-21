@@ -145,8 +145,6 @@ type ListConversationsMessagesReq struct {
 
 	// The amount of data returned per query. Default is 50, with a range of 1 to 50.
 	Limit int `json:"limit,omitempty"`
-
-	BotID *string `json:"bot_id,omitempty"`
 }
 
 func (r ListConversationsMessagesReq) toReq(page *pageRequest) *ListConversationsMessagesReq {
@@ -154,7 +152,6 @@ func (r ListConversationsMessagesReq) toReq(page *pageRequest) *ListConversation
 		ConversationID: r.ConversationID,
 		Order:          r.Order,
 		ChatID:         r.ChatID,
-		BotID:          r.BotID,
 		BeforeID:       r.BeforeID,
 		AfterID:        ptrNotZero(page.PageToken),
 		Limit:          page.PageSize,

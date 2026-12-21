@@ -35,7 +35,6 @@ func (r *workflows) List(ctx context.Context, req *ListWorkflowReq) (NumberPaged
 type ListWorkflowReq struct {
 	WorkspaceID   *string        `query:"workspace_id" json:"-"`
 	WorkflowMode  *WorkflowMode  `query:"workflow_mode" json:"-"`
-	AppID         *string        `query:"app_id" json:"-"`
 	PublishStatus *PublishStatus `query:"publish_status" json:"-"`
 	PageNum       int            `query:"page_num" json:"-"`
 	PageSize      int            `query:"page_size" json:"-"`
@@ -53,7 +52,6 @@ type WorkflowInfo struct {
 	WorkflowName string `json:"workflow_name"`
 	Description  string `json:"description"`
 	IconURL      string `json:"icon_url"`
-	AppID        string `json:"app_id"`
 }
 
 type PublishStatus string
@@ -83,7 +81,6 @@ func (r ListWorkflowReq) toReq(request *pageRequest) *ListWorkflowReq {
 	return &ListWorkflowReq{
 		WorkspaceID:   r.WorkspaceID,
 		WorkflowMode:  r.WorkflowMode,
-		AppID:         r.AppID,
 		PublishStatus: r.PublishStatus,
 		PageNum:       request.PageNum,
 		PageSize:      request.PageSize,

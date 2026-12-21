@@ -20,8 +20,8 @@ func main() {
 	ctx := context.Background()
 
 	// Example 1: Handle API error
-	_, err := cozeCli.Bots.Retrieve(ctx, &coze.RetrieveBotsReq{
-		BotID: "invalid_bot_id",
+	_, err := cozeCli.Conversations.Retrieve(ctx, &coze.RetrieveConversationsReq{
+		ConversationID: "invalid_conversation_id",
 	})
 	if err != nil {
 		if cozeErr, ok := coze.AsCozeError(err); ok {
@@ -39,7 +39,7 @@ func main() {
 	invalidAuthCli := coze.NewTokenAuth(invalidToken)
 	invalidCozeCli := coze.NewCozeAPI(invalidAuthCli)
 
-	_, err = invalidCozeCli.Bots.List(ctx, &coze.ListBotsReq{
+	_, err = invalidCozeCli.Workflows.List(ctx, &coze.ListWorkflowReq{
 		PageNum:  1,
 		PageSize: 10,
 	})

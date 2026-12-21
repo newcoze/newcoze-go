@@ -12,13 +12,11 @@ type WebSocketClient interface {
 type websockets struct {
 	core  *core
 	Audio *websocketAudio
-	Chat  *websocketChatBuilder
 }
 
 func newWebSockets(core *core) *websockets {
 	return &websockets{
 		core:  core,
 		Audio: newWebsocketAudio(core),
-		Chat:  newWebsocketChat(core),
 	}
 }

@@ -31,15 +31,10 @@ go get github.com/coze-dev/coze-go
 | oauth by pkce flow            | [pkce_oauth_example.go](examples/auth/pkce_oauth/main.go)                               |
 | oauth by device flow          | [device_oauth_example.go](examples/auth/device_oauth/main.go)                           |
 | handle auth exception         | [handle_auth_exception_example.go](examples/auth/error/main.go)                         |
-| bot create, publish and chat  | [publish_bot_example.go](examples/bots/publish/main.go)                                 |
-| get bot and bot list          | [retrieve_bot_example.go](examples/bots/retrieve/main.go)                               |
-| non-stream chat               | [non_stream_chat_example.go](examples/chats/chat/main.go)                               |
-| stream chat                   | [stream_chat_example.go](examples/chats/chat_with_image/main.go)                        |
-| chat with local plugin        | [submit_tool_output_example.go](examples/chats/submit_tool_output/main.go)              |
-| chat with image               | [chat_with_image_example.go](examples/chats/chat_with_image/main.go)                    |
 | audio live retrieve           | [audio_live_retrieve_example.go](examples/audio/live/retrieve/main.go)                  |
-| non-stream workflow chat      | [non_stream_workflow_run_example.go](examples/workflows/runs/create/main.go)            |
-| stream workflow chat          | [stream_workflow_run_example.go](examples/workflows/runs/stream/main.go)                |
+| non-stream workflow run       | [non_stream_workflow_run_example.go](examples/workflows/runs/create/main.go)            |
+| stream workflow run           | [stream_workflow_run_example.go](examples/workflows/runs/stream/main.go)                |
+| stream workflow chat          | [stream_workflow_chat_example.go](examples/workflows/chat/stream/main.go)               |
 | async workflow run            | [async_workflow_run_example.go](examples/workflows/runs/async_run/main.go)              |
 | conversation                  | [conversation_example.go](examples/conversations/crud/main.go)                          |
 | list conversation             | [list_conversation_example.go](examples/conversations/list/main.go)                     |
@@ -75,71 +70,33 @@ func main() {
 }
 ```
 
-### Chat
+### Workflow Chat
 
-First, create a bot instance in Coze. The bot ID is the last number in the web link URL.
-
-#### Non-Stream Chat
-
-The SDK provides a convenient wrapper function for non-streaming chat operations. It handles polling and message retrieval automatically:
-
-```go
-func main() {
-    token := os.Getenv("COZE_API_TOKEN")
-    botID := os.Getenv("PUBLISHED_BOT_ID")
-    uid := os.Getenv("USER_ID")
-    
-    authCli := coze.NewTokenAuth(token)
-    cozeCli := coze.NewCozeAPI(authCli, coze.WithBaseURL(os.Getenv("COZE_API_BASE")))
-    
-    ctx := context.Background()
-    req := &coze.CreateChatReq{
-        BotID:  botID,
-        UserID: uid,
-        Messages: []coze.Message{
-            coze.BuildUserQuestionText("What can you do?", nil),
-        },
-    }
-    
-    chat, err := cozeCli.Chat.CreateAndPoll(ctx, req, nil)
-    if err != nil {
-        fmt.Println("Error:", err)
-        return
-    }
-    
-    if chat.Status == coze.ChatStatusCompleted {
-        fmt.Printf("Token usage: %d\n", chat.Usage.TokenCount)
-    }
-}
-```
-
-#### Stream Chat
-
-Use cozeCli.Chat.Stream() to create a streaming chat session:
+Use `cozeCli.Workflows.Chat.Stream()` with a Space-bound API key and `workflow_id` to start a streaming workflow chat session:
 
 ```go
 func main() {
     // ... initialize client as above ...
-    
+
     ctx := context.Background()
-    req := &coze.CreateChatReq{
-        BotID:  botID,
-        UserID: userID,
-        Messages: []coze.Message{
-            coze.BuildUserQuestionObjects([]coze.MessageObjectString{
-                coze.NewTextMessageObject("Describe this picture"),
-                coze.NewImageMessageObjectByID(imageInfo.FileInfo.ID),
-            }, nil),
+    workflowID := os.Getenv("COZE_WORKFLOW_ID")
+    req := &coze.WorkflowsChatStreamReq{
+        WorkflowID: workflowID,
+        AdditionalMessages: []*coze.Message{
+            coze.BuildUserQuestionText("What can you do?", nil),
+        },
+        Parameters: map[string]any{
+            "name": "John",
         },
     }
-    
-    resp, err := cozeCli.Chat.Stream(ctx, req)
+
+    resp, err := cozeCli.Workflows.Chat.Stream(ctx, req)
     if err != nil {
         fmt.Println("Error starting stream:", err)
         return
     }
     defer resp.Close()
-    
+
     for {
         event, err := resp.Recv()
         if errors.Is(err, io.EOF) {
@@ -150,11 +107,13 @@ func main() {
             fmt.Println(err)
             break
         }
-        
+
         if event.Event == coze.ChatEventConversationMessageDelta {
             fmt.Print(event.Message.Content)
         } else if event.Event == coze.ChatEventConversationChatCompleted {
             fmt.Printf("Token usage:%d\n", event.Chat.Usage.TokenCount)
+        } else if event.Event == coze.ChatEventDone {
+            fmt.Printf("debug_url: %s\n", event.WorkflowDebug.DebugUrl)
         }
     }
 }
@@ -226,11 +185,11 @@ func main() {
 The SDK uses Go's standard error handling patterns. All API calls return an error value that should be checked:
 
 ```go
-resp, err := cozeCli.Chat.Create(ctx, req)
+resp, err := cozeCli.Workflows.Runs.Create(ctx, req)
 if err != nil {
     if cozeErr, ok := coze.AsCozeError(err); ok {
     // Handle Coze API error
-    fmt.Printf("Coze API error: %s (code: %s)\n", cozeErr.ErrorMessage, cozeErr.ErrorCode)
+    fmt.Printf("Coze API error: %s (code: %d)\n", cozeErr.Message, cozeErr.Code)
     return
     }
 }

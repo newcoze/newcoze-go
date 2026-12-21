@@ -12,14 +12,6 @@ import (
 	"github.com/coze-dev/coze-go"
 )
 
-func ofNotZero[T comparable](v T) *T {
-	var empty T
-	if v == empty {
-		return &v
-	}
-	return nil
-}
-
 func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -27,7 +19,6 @@ func main() {
 	// Get an access_token through personal access token or oauth.
 	token := os.Getenv("COZE_API_TOKEN")
 	workflowID := os.Getenv("COZE_WORKFLOW_ID")
-	botID := os.Getenv("COZE_BOT_ID")
 	authCli := coze.NewTokenAuth(token)
 
 	customClient := &http.Client{
@@ -43,7 +34,6 @@ func main() {
 	//
 	// Step one, create chats
 	req := &coze.WorkflowsChatStreamReq{
-		BotID:      ofNotZero(botID),
 		WorkflowID: workflowID,
 		AdditionalMessages: []*coze.Message{
 			coze.BuildUserQuestionText("What can you do?", nil),

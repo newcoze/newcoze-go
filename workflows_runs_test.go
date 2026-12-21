@@ -29,9 +29,7 @@ func TestWorkflowRuns(t *testing.T) {
 			Parameters: map[string]any{
 				"param1": "value1",
 			},
-			BotID:   "bot1",
 			IsAsync: true,
-			AppID:   "app1",
 		})
 		as.Nil(err)
 		as.NotNil(resp)
@@ -68,9 +66,7 @@ func TestWorkflowRuns(t *testing.T) {
 			Parameters: map[string]any{
 				"param1": "value1",
 			},
-			BotID:   "bot1",
 			IsAsync: true,
-			AppID:   "app1",
 		})
 		as.Nil(err)
 		as.NotNil(resp)

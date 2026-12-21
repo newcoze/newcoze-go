@@ -27,17 +27,6 @@ func TestParseWebSocketEvent(t *testing.T) {
 			},
 		},
 		{
-			name:     "Parse ChatMessageDelta Event",
-			message:  []byte(`{"event_type": "conversation.message.delta", "id": "456", "data": {"content": "hello"}}`),
-			wantType: reflect.TypeOf(&WebSocketConversationMessageDeltaEvent{}),
-			wantErr:  false,
-			checkData: func(t *testing.T, event IWebSocketEvent) {
-				e := event.(*WebSocketConversationMessageDeltaEvent)
-				as.Equal("456", e.ID)
-				as.Equal("hello", e.Data.Content)
-			},
-		},
-		{
 			name:     "Unknown Event Type",
 			message:  []byte(`{"event_type": "unknown.event", "id": "789"}`),
 			wantType: reflect.TypeOf(&commonWebSocketEvent{}),
@@ -83,15 +72,15 @@ func TestParseWebSocketEvent(t *testing.T) {
 
 func TestBaseWebSocketEvent_Getters(t *testing.T) {
 	event := baseWebSocketEvent{
-		EventType: WebSocketEventTypeChatCreated,
+		EventType: WebSocketEventTypeSpeechCreated,
 		ID:        "test-id",
 		Detail: &EventDetail{
 			LogID: "log-id",
 		},
 	}
 
-	if event.GetEventType() != WebSocketEventTypeChatCreated {
-		t.Errorf("GetEventType() = %v, want %v", event.GetEventType(), WebSocketEventTypeChatCreated)
+	if event.GetEventType() != WebSocketEventTypeSpeechCreated {
+		t.Errorf("GetEventType() = %v, want %v", event.GetEventType(), WebSocketEventTypeSpeechCreated)
 	}
 
 	if event.GetID() != "test-id" {

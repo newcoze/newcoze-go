@@ -26,8 +26,6 @@ func TestNewCozeAPI(t *testing.T) {
 
 		as.Equal(ComBaseURL, api.baseURL)
 		as.NotNil(api.Audio)
-		as.NotNil(api.Bots)
-		as.NotNil(api.Chat)
 		as.NotNil(api.Conversations)
 		as.NotNil(api.Workflows)
 		as.NotNil(api.Workspaces)

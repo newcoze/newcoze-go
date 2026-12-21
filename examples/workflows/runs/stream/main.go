@@ -31,7 +31,6 @@ func main() {
 
 	ctx := context.Background()
 	workflowID := os.Getenv("COZE_WORKFLOW_ID")
-	appID := os.Getenv("COZE_APP_ID")
 
 	// if your workflow need input params, you can send them by map
 	data := map[string]interface{}{
@@ -41,7 +40,6 @@ func main() {
 	req := &coze.RunWorkflowsReq{
 		WorkflowID: workflowID,
 		Parameters: data,
-		AppID:      appID,
 	}
 
 	resp, err := cozeCli.Workflows.Runs.Stream(ctx, req)

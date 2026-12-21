@@ -19,7 +19,6 @@ func (r *conversations) List(ctx context.Context, req *ListConversationsReq) (Nu
 				Method: http.MethodGet,
 				URL:    "/v1/conversations",
 				Body: &ListConversationsReq{
-					BotID:    req.BotID,
 					PageNum:  request.PageNum,
 					PageSize: request.PageSize,
 				},
@@ -97,9 +96,6 @@ type Conversation struct {
 
 // ListConversationsReq represents request for listing conversations
 type ListConversationsReq struct {
-	// The ID of the bot.
-	BotID string `query:"bot_id" json:"-"`
-
 	// The page number.
 	PageNum int `query:"page_num" json:"-"`
 
@@ -122,9 +118,6 @@ type CreateConversationsReq struct {
 	// Additional information when creating a message, and this additional information will also be
 	// returned when retrieving messages.
 	MetaData map[string]string `json:"meta_data,omitempty"`
-
-	// Bind and isolate conversation on different bots.
-	BotID string `json:"bot_id,omitempty"`
 
 	// Optional: Specify a connector ID. Supports passing in 999 (Chat SDK) and 1024 (API). If not provided, the default is 1024 (API).
 	ConnectorID string `json:"connector_id"`

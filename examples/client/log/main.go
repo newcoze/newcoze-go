@@ -19,31 +19,28 @@ func main() {
 	// coze.WithLogLevel(log.LogDebug) The developer can set the log level.
 
 	ctx := context.Background()
-	botID := os.Getenv("COZE_BOT_ID")
+	conversationID := os.Getenv("CONVERSATION_ID")
+	workflowID := os.Getenv("COZE_WORKFLOW_ID")
 
-	// Example 1: Get log ID from bot retrieve API
-	botsResp, err := cozeCli.Bots.Retrieve(ctx, &coze.RetrieveBotsReq{
-		BotID: botID,
+	// Example 1: Get log ID from conversation retrieve API
+	convResp, err := cozeCli.Conversations.Retrieve(ctx, &coze.RetrieveConversationsReq{
+		ConversationID: conversationID,
 	})
 	if err != nil {
-		fmt.Printf("Error retrieving bot: %v\n", err)
+		fmt.Printf("Error retrieving conversation: %v\n", err)
 		return
 	}
-	fmt.Printf("Bot retrieve log ID: %s\n", botsResp.Response().LogID())
+	fmt.Printf("Conversation retrieve log ID: %s\n", convResp.Response().LogID())
 
-	// Example 2: Get log ID from chats API
-	chatResp, err := cozeCli.Chat.Create(ctx, &coze.CreateChatsReq{
-		BotID:  botID,
-		UserID: os.Getenv("USER_ID"),
-		Messages: []*coze.Message{
-			coze.BuildUserQuestionText("What can you do?", nil),
-		},
+	// Example 2: Get log ID from workflow run API
+	wfResp, err := cozeCli.Workflows.Runs.Create(ctx, &coze.RunWorkflowsReq{
+		WorkflowID: workflowID,
 	})
 	if err != nil {
-		fmt.Printf("Error creating chats: %v\n", err)
+		fmt.Printf("Error running workflow: %v\n", err)
 		return
 	}
-	fmt.Printf("Create create log ID: %s\n", chatResp.Response().LogID())
+	fmt.Printf("Workflow run log ID: %s\n", wfResp.Response().LogID())
 
 	// Example 3: Get log ID from file upload API
 	file, err := os.Open(os.Getenv("FILE_PATH"))

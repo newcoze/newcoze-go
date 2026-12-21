@@ -175,16 +175,11 @@ type RunWorkflowsReq struct {
 	// Input parameters and their values for the starting node of the workflow.
 	Parameters map[string]any `json:"parameters,omitempty"`
 
-	// The associated Bot ID required for some workflow executions.
-	BotID string `json:"bot_id,omitempty"`
-
 	// Used to specify some additional fields.
 	Ext map[string]string `json:"ext,omitempty"`
 
 	// Whether to runs asynchronously.
 	IsAsync bool `json:"is_async,omitempty"`
-
-	AppID string `json:"app_id,omitempty"`
 
 	// The workflow version is valid only when the workflow is from the repository.
 	// If no version is specified, the latest version is executed by default.

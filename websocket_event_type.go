@@ -49,43 +49,6 @@ const (
 	WebSocketEventTypeInputAudioBufferCleared        WebSocketEventType = "input_audio_buffer.cleared"       // 音频清除成功
 	WebSocketEventTypeTranscriptionsMessageUpdate    WebSocketEventType = "transcriptions.message.update"    // 识别出文字
 	WebSocketEventTypeTranscriptionsMessageCompleted WebSocketEventType = "transcriptions.message.completed" // 识别完成
-
-	// v1/chat
-
-	// req
-
-	WebSocketEventTypeChatUpdate WebSocketEventType = "chat.update" // 更新对话配置
-	// WebSocketEventTypeInputAudioBufferAppend            WebSocketEventType = "input_audio_buffer.append"             // 流式上传音频片段
-	// WebSocketEventTypeInputAudioBufferComplete          WebSocketEventType = "input_audio_buffer.complete"           // 提交音频
-	// WebSocketEventTypeInputAudioBufferClear             WebSocketEventType = "input_audio_buffer.clear"              // 清除缓冲区音频
-	WebSocketEventTypeConversationMessageCreate         WebSocketEventType = "conversation.message.create"           // 手动提交对话内容
-	WebSocketEventTypeConversationClear                 WebSocketEventType = "conversation.clear"                    // 清除上下文
-	WebSocketEventTypeConversationChatSubmitToolOutputs WebSocketEventType = "conversation.chat.submit_tool_outputs" // 提交端插件执行结果
-	WebSocketEventTypeConversationChatCancel            WebSocketEventType = "conversation.chat.cancel"              // 打断智能体输出
-	WebSocketEventTypeInputTextGenerateAudio            WebSocketEventType = "input_text.generate_audio"             // 文本生成语音
-
-	// resp
-
-	WebSocketEventTypeChatCreated                    WebSocketEventType = "chat.created"                      // 对话连接成功
-	WebSocketEventTypeChatUpdated                    WebSocketEventType = "chat.updated"                      // 对话配置成功
-	WebSocketEventTypeConversationChatCreated        WebSocketEventType = "conversation.chat.created"         // 对话开始
-	WebSocketEventTypeConversationChatInProgress     WebSocketEventType = "conversation.chat.in_progress"     // 对话正在处理
-	WebSocketEventTypeConversationMessageDelta       WebSocketEventType = "conversation.message.delta"        // 增量消息
-	WebSocketEventTypeConversationAudioSentenceStart WebSocketEventType = "conversation.audio.sentence_start" // 增量语音字幕
-	WebSocketEventTypeConversationAudioDelta         WebSocketEventType = "conversation.audio.delta"          // 增量语音
-	WebSocketEventTypeConversationMessageCompleted   WebSocketEventType = "conversation.message.completed"    // 消息完成
-	WebSocketEventTypeConversationAudioCompleted     WebSocketEventType = "conversation.audio.completed"      // 语音回复完成
-	WebSocketEventTypeConversationChatCompleted      WebSocketEventType = "conversation.chat.completed"       // 对话完成
-	WebSocketEventTypeConversationChatFailed         WebSocketEventType = "conversation.chat.failed"          // 对话失败
-	// WebSocketEventTypeInputAudioBufferCompleted            WebSocketEventType = "input_audio_buffer.completed"            // 音频提交完成
-	// WebSocketEventTypeInputAudioBufferCleared              WebSocketEventType = "input_audio_buffer.cleared"              // 音频清除成功
-	WebSocketEventTypeConversationCleared                  WebSocketEventType = "conversation.cleared"                    // 上下文清除完成
-	WebSocketEventTypeConversationChatCanceled             WebSocketEventType = "conversation.chat.canceled"              // 智能体输出中断
-	WebSocketEventTypeConversationAudioTranscriptUpdate    WebSocketEventType = "conversation.audio_transcript.update"    // 用户语音识别字幕
-	WebSocketEventTypeConversationAudioTranscriptCompleted WebSocketEventType = "conversation.audio_transcript.completed" // 用户语音识别完成
-	WebSocketEventTypeConversationChatRequiresAction       WebSocketEventType = "conversation.chat.requires_action"       // 端插件请求
-	WebSocketEventTypeInputAudioBufferSpeechStarted        WebSocketEventType = "input_audio_buffer.speech_started"       // 用户开始说话
-	WebSocketEventTypeInputAudioBufferSpeechStopped        WebSocketEventType = "input_audio_buffer.speech_stopped"       // 用户结束说话
 )
 
 var websocketEvents = map[string]reflect.Type{
@@ -116,37 +79,6 @@ var websocketEvents = map[string]reflect.Type{
 	string(WebSocketEventTypeInputAudioBufferCleared):        reflect.TypeOf(WebSocketInputAudioBufferClearedEvent{}),
 	string(WebSocketEventTypeTranscriptionsMessageUpdate):    reflect.TypeOf(WebSocketTranscriptionsMessageUpdateEvent{}),
 	string(WebSocketEventTypeTranscriptionsMessageCompleted): reflect.TypeOf(WebSocketTranscriptionsMessageCompletedEvent{}),
-	// v1/chat req
-	string(WebSocketEventTypeChatUpdate): reflect.TypeOf(WebSocketChatUpdateEvent{}),
-	// string(WebSocketEventTypeInputAudioBufferAppend):   reflect.TypeOf(WebSocketInputAudioBufferAppendEvent{}),
-	// string(WebSocketEventTypeInputAudioBufferComplete): reflect.TypeOf(WebSocketInputAudioBufferCompleteEvent{}),
-	// string(WebSocketEventTypeInputAudioBufferClear):    reflect.TypeOf(WebSocketInputAudioBufferClearEvent{}),
-	string(WebSocketEventTypeConversationMessageCreate):         reflect.TypeOf(WebSocketConversationMessageCreateEvent{}),
-	string(WebSocketEventTypeConversationClear):                 reflect.TypeOf(WebSocketConversationClearEvent{}),
-	string(WebSocketEventTypeConversationChatSubmitToolOutputs): reflect.TypeOf(WebSocketConversationChatSubmitToolOutputsEvent{}),
-	string(WebSocketEventTypeConversationChatCancel):            reflect.TypeOf(WebSocketConversationChatCancelEvent{}),
-	string(WebSocketEventTypeInputTextGenerateAudio):            reflect.TypeOf(WebSocketInputTextGenerateAudioEvent{}),
-	// v1/chat resp
-	string(WebSocketEventTypeChatCreated):                    reflect.TypeOf(WebSocketChatCreatedEvent{}),
-	string(WebSocketEventTypeChatUpdated):                    reflect.TypeOf(WebSocketChatUpdatedEvent{}),
-	string(WebSocketEventTypeConversationChatCreated):        reflect.TypeOf(WebSocketConversationChatCreatedEvent{}),
-	string(WebSocketEventTypeConversationChatInProgress):     reflect.TypeOf(WebSocketConversationChatInProgressEvent{}),
-	string(WebSocketEventTypeConversationMessageDelta):       reflect.TypeOf(WebSocketConversationMessageDeltaEvent{}),
-	string(WebSocketEventTypeConversationAudioSentenceStart): reflect.TypeOf(WebSocketConversationAudioSentenceStartEvent{}),
-	string(WebSocketEventTypeConversationAudioDelta):         reflect.TypeOf(WebSocketConversationAudioDeltaEvent{}),
-	string(WebSocketEventTypeConversationMessageCompleted):   reflect.TypeOf(WebSocketConversationMessageCompletedEvent{}),
-	string(WebSocketEventTypeConversationAudioCompleted):     reflect.TypeOf(WebSocketConversationAudioCompletedEvent{}),
-	string(WebSocketEventTypeConversationChatCompleted):      reflect.TypeOf(WebSocketConversationChatCompletedEvent{}),
-	string(WebSocketEventTypeConversationChatFailed):         reflect.TypeOf(WebSocketConversationChatFailedEvent{}),
-	// string(WebSocketEventTypeInputAudioBufferCompleted):      reflect.TypeOf(WebSocketInputAudioBufferCompletedEvent{}),
-	// string(WebSocketEventTypeInputAudioBufferCleared):        reflect.TypeOf(WebSocketInputAudioBufferClearEvent{}),
-	string(WebSocketEventTypeConversationCleared):                  reflect.TypeOf(WebSocketConversationClearedEvent{}),
-	string(WebSocketEventTypeConversationChatCanceled):             reflect.TypeOf(WebSocketConversationChatCanceledEvent{}),
-	string(WebSocketEventTypeConversationAudioTranscriptUpdate):    reflect.TypeOf(WebSocketConversationAudioTranscriptUpdateEvent{}),
-	string(WebSocketEventTypeConversationAudioTranscriptCompleted): reflect.TypeOf(WebSocketConversationAudioTranscriptCompletedEvent{}),
-	string(WebSocketEventTypeConversationChatRequiresAction):       reflect.TypeOf(WebSocketConversationChatRequiresActionEvent{}),
-	string(WebSocketEventTypeInputAudioBufferSpeechStarted):        reflect.TypeOf(WebSocketInputAudioBufferSpeechStartedEvent{}),
-	string(WebSocketEventTypeInputAudioBufferSpeechStopped):        reflect.TypeOf(WebSocketInputAudioBufferSpeechStoppedEvent{}),
 }
 
 var audioSpeechResponseEventTypes = []WebSocketEventType{
@@ -174,34 +106,7 @@ var audioTranscriptionResponseEventTypes = []WebSocketEventType{
 	WebSocketEventTypeTranscriptionsMessageCompleted,
 }
 
-var chatResponseEventTypes = []WebSocketEventType{
-	WebSocketEventTypeClientError,
-	WebSocketEventTypeClosed,
-	WebSocketEventTypeError,
-
-	WebSocketEventTypeChatCreated,
-	WebSocketEventTypeChatUpdated,
-	WebSocketEventTypeConversationChatCreated,
-	WebSocketEventTypeConversationChatInProgress,
-	WebSocketEventTypeConversationMessageDelta,
-	WebSocketEventTypeConversationAudioSentenceStart,
-	WebSocketEventTypeConversationAudioDelta,
-	WebSocketEventTypeConversationMessageCompleted,
-	WebSocketEventTypeConversationAudioCompleted,
-	WebSocketEventTypeConversationChatCompleted,
-	WebSocketEventTypeConversationChatFailed,
-	WebSocketEventTypeInputAudioBufferCompleted,
-	WebSocketEventTypeInputAudioBufferCleared,
-	WebSocketEventTypeConversationCleared,
-	WebSocketEventTypeConversationChatCanceled,
-	WebSocketEventTypeConversationAudioTranscriptUpdate,
-	WebSocketEventTypeConversationAudioTranscriptCompleted,
-	WebSocketEventTypeConversationChatRequiresAction,
-	WebSocketEventTypeInputAudioBufferSpeechStarted,
-	WebSocketEventTypeInputAudioBufferSpeechStopped,
-}
-
-const websocketEventTypeSize = 45
+const websocketEventTypeSize = 21
 
 var websocketEventTypes = [websocketEventTypeSize]WebSocketEventType{
 	WebSocketEventTypeClientError,
@@ -225,30 +130,6 @@ var websocketEventTypes = [websocketEventTypeSize]WebSocketEventType{
 	WebSocketEventTypeInputAudioBufferCleared,
 	WebSocketEventTypeTranscriptionsMessageUpdate,
 	WebSocketEventTypeTranscriptionsMessageCompleted,
-	WebSocketEventTypeChatUpdate,
-	WebSocketEventTypeConversationMessageCreate,
-	WebSocketEventTypeConversationClear,
-	WebSocketEventTypeConversationChatSubmitToolOutputs,
-	WebSocketEventTypeConversationChatCancel,
-	WebSocketEventTypeInputTextGenerateAudio,
-	WebSocketEventTypeChatCreated,
-	WebSocketEventTypeChatUpdated,
-	WebSocketEventTypeConversationChatCreated,
-	WebSocketEventTypeConversationChatInProgress,
-	WebSocketEventTypeConversationMessageDelta,
-	WebSocketEventTypeConversationAudioSentenceStart,
-	WebSocketEventTypeConversationAudioDelta,
-	WebSocketEventTypeConversationMessageCompleted,
-	WebSocketEventTypeConversationAudioCompleted,
-	WebSocketEventTypeConversationChatCompleted,
-	WebSocketEventTypeConversationChatFailed,
-	WebSocketEventTypeConversationCleared,
-	WebSocketEventTypeConversationChatCanceled,
-	WebSocketEventTypeConversationAudioTranscriptUpdate,
-	WebSocketEventTypeConversationAudioTranscriptCompleted,
-	WebSocketEventTypeConversationChatRequiresAction,
-	WebSocketEventTypeInputAudioBufferSpeechStarted,
-	WebSocketEventTypeInputAudioBufferSpeechStopped,
 }
 
 var websocketEventTypeIndex = map[WebSocketEventType]int{}

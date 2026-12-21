@@ -14,14 +14,12 @@ func TestConversations(t *testing.T) {
 	as := assert.New(t)
 
 	t.Run("list success", func(t *testing.T) {
-		botID := randomString(10)
 		conversationIDs := []string{randomString(10), randomString(10)}
 		sectionIDs := []string{randomString(10), randomString(10)}
 		mockTransport := newMockTransport(func(req *http.Request) (*http.Response, error) {
 			as.Equal(http.MethodGet, req.Method)
 			as.Equal("/v1/conversations", req.URL.Path)
 
-			as.Equal(botID, req.URL.Query().Get("bot_id"))
 			as.Equal("1", req.URL.Query().Get("page_num"))
 			as.Equal("20", req.URL.Query().Get("page_size"))
 
@@ -54,7 +52,6 @@ func TestConversations(t *testing.T) {
 		conversations := newConversations(core)
 
 		paged, err := conversations.List(context.Background(), &ListConversationsReq{
-			BotID:    botID,
 			PageNum:  1,
 			PageSize: 20,
 		})
@@ -78,7 +75,6 @@ func TestConversations(t *testing.T) {
 	})
 
 	t.Run("list failed: http error", func(t *testing.T) {
-		botID := randomString(10)
 		mockTransport := newMockTransport(func(req *http.Request) (*http.Response, error) {
 			as.Equal(http.MethodGet, req.Method)
 			as.Equal("/v1/conversations", req.URL.Path)
@@ -90,7 +86,6 @@ func TestConversations(t *testing.T) {
 		conversations := newConversations(core)
 
 		_, err := conversations.List(context.Background(), &ListConversationsReq{
-			BotID:    botID,
 			PageNum:  1,
 			PageSize: 20,
 		})
@@ -110,9 +105,7 @@ func TestConversations(t *testing.T) {
 				},
 			})
 		})))
-		resp, err := conversations.List(context.Background(), &ListConversationsReq{
-			BotID: "test_bot_id",
-		})
+		resp, err := conversations.List(context.Background(), &ListConversationsReq{})
 		as.Nil(err)
 		as.NotNil(resp)
 		as.NotEmpty(resp.Response().LogID())
@@ -148,7 +141,6 @@ func TestConversations(t *testing.T) {
 			MetaData: map[string]string{
 				"key1": "value1",
 			},
-			BotID: "test_bot_id",
 		})
 
 		as.Nil(err)

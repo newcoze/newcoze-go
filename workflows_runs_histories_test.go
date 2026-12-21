@@ -21,7 +21,6 @@ func TestWorkflowRunsHistories(t *testing.T) {
 						{
 							ExecuteID:     "exec1",
 							ExecuteStatus: WorkflowExecuteStatusSuccess,
-							BotID:         "bot1",
 							ConnectorID:   "1024",
 							ConnectorUid:  "user1",
 							RunMode:       WorkflowRunModeStreaming,
@@ -49,7 +48,6 @@ func TestWorkflowRunsHistories(t *testing.T) {
 		history := resp.Histories[0]
 		as.Equal("exec1", history.ExecuteID)
 		as.Equal(WorkflowExecuteStatusSuccess, history.ExecuteStatus)
-		as.Equal("bot1", history.BotID)
 		as.Equal("1024", history.ConnectorID)
 		as.Equal("user1", history.ConnectorUid)
 		as.Equal(WorkflowRunModeStreaming, history.RunMode)
