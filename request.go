@@ -284,6 +284,13 @@ func (r *rawHttpRequest) parseRawRequestReqBody(body interface{}, isFile bool) e
 		if path := fieldVT.Tag.Get("path"); path != "" {
 			r.URL = strings.ReplaceAll(r.URL, ":"+path, reflectToString(fieldVV))
 		} else if queryKey := fieldVT.Tag.Get("query"); queryKey != "" {
+			omitEmpty := strings.HasSuffix(queryKey, ",omitempty")
+			if omitEmpty {
+				queryKey = strings.TrimSuffix(queryKey, ",omitempty")
+				if fieldVV.IsZero() {
+					return nil
+				}
+			}
 			value := reflectToQueryString(fieldVV)
 			if sep := fieldVT.Tag.Get("sep"); sep != "" {
 				query.Add(queryKey, strings.Join(value, sep))
@@ -298,11 +305,7 @@ func (r *rawHttpRequest) parseRawRequestReqBody(body interface{}, isFile bool) e
 					fieldVV = fieldVV.Elem()
 				}
 				j = strings.TrimSuffix(j, ",omitempty")
-				if r, ok := fieldVV.Interface().(FileTypes); ok {
-					fileKey = j
-					reader = r
-					fileName = r.Name()
-				} else if r, ok := fieldVV.Interface().(io.Reader); ok {
+				if r, ok := fieldVV.Interface().(io.Reader); ok {
 					fileKey = j
 					reader = r
 				} else if j == "filename" {

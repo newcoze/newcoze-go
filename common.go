@@ -1,81 +1,71 @@
 package coze
 
-// Message represents a message in conversation
-type Message struct {
-	// The entity that sent this message.
-	Role MessageRole `json:"role"`
-
-	// The type of message.
-	Type MessageType `json:"type"`
-
-	// The content of the message. It supports various types of content, including plain text,
-	// multimodal (a mix of text, images, and files), message cards, and more.
-	Content string `json:"content"`
-
-	// The reasoning_content of the thought process message
-	ReasoningContent string `json:"reasoning_content"`
-
-	// The type of message content.
-	ContentType MessageContentType `json:"content_type"`
-
-	// Additional information when creating a message, and this additional information will also be
-	// returned when retrieving messages. Custom key-value pairs should be specified in Map object
-	// format, with a length of 16 key-value pairs. The length of the key should be between 1 and 64
-	// characters, and the length of the value should be between 1 and 512 characters.
-	MetaData map[string]string `json:"meta_data,omitempty"`
-
-	ID             string `json:"id"`
-	ConversationID string `json:"conversation_id"`
-
-	// section_id is used to distinguish the context sections of the session history. The same section
-	// is one context.
-	SectionID string `json:"section_id"`
-	ChatID    string `json:"chat_id"`
-	CreatedAt int64  `json:"created_at"`
-	UpdatedAt int64  `json:"updated_at"`
+// Usage represents token consumption details.
+type Usage struct {
+	InputCount  int `json:"input_count"`
+	OutputCount int `json:"output_count"`
+	TokenCount  int `json:"token_count"`
 }
 
-// BuildUserQuestionText builds a text message for user question
-func BuildUserQuestionText(content string, metaData map[string]string) *Message {
-	return &Message{
-		Role:        MessageRoleUser,
-		Type:        MessageTypeQuestion,
+// ChatUsage is an alias for Usage.
+type ChatUsage = Usage
+
+// InterruptData represents interruption details returned by workflow runs or streams.
+type InterruptData struct {
+	EventID            string         `json:"event_id"`
+	Type               int            `json:"type"`
+	Data               string         `json:"data,omitempty"`
+	RequiredParameters map[string]any `json:"required_parameters,omitempty"`
+}
+
+// ChatInputMessage represents the single-turn user message sent to POST /v1/workflows/chat.
+type ChatInputMessage struct {
+	Content     string             `json:"content"`
+	ContentType MessageContentType `json:"content_type,omitempty"`
+	MetaData    map[string]string  `json:"meta_data,omitempty"`
+}
+
+// NewTextChatMessage builds a plain text single-turn chat input message.
+func NewTextChatMessage(content string, metaData map[string]string) *ChatInputMessage {
+	return &ChatInputMessage{
 		Content:     content,
 		ContentType: MessageContentTypeText,
 		MetaData:    metaData,
 	}
 }
 
-// BuildUserQuestionObjects builds an object message for user question
-func BuildUserQuestionObjects(objects []*MessageObjectString, metaData map[string]string) *Message {
-	return &Message{
-		Role:        MessageRoleUser,
-		Type:        MessageTypeQuestion,
+// NewObjectsChatMessage builds a multimodal object_string single-turn chat input message.
+func NewObjectsChatMessage(objects []*MessageObjectString, metaData map[string]string) *ChatInputMessage {
+	return &ChatInputMessage{
 		Content:     mustToJson(objects),
 		ContentType: MessageContentTypeObjectString,
 		MetaData:    metaData,
 	}
 }
 
-// BuildAssistantAnswer builds an answer message from assistant
-func BuildAssistantAnswer(content string, metaData map[string]string) *Message {
-	return &Message{
-		Role:        MessageRoleAssistant,
-		Type:        MessageTypeAnswer,
-		Content:     content,
-		ContentType: MessageContentTypeText,
-		MetaData:    metaData,
-	}
+// Message represents a message returned in chatflow streaming events.
+type Message struct {
+	ID               string             `json:"id"`
+	ChatID           string             `json:"chat_id"`
+	ConversationID   string             `json:"conversation_id"`
+	WorkflowID       string             `json:"workflow_id"`
+	SectionID        string             `json:"section_id"`
+	Role             MessageRole        `json:"role"`
+	Type             MessageType        `json:"type"`
+	Content          string             `json:"content"`
+	ReasoningContent string             `json:"reasoning_content,omitempty"`
+	ContentType      MessageContentType `json:"content_type"`
+	MetaData         map[string]string  `json:"meta_data,omitempty"`
+	CreatedAt        int64              `json:"created_at,omitempty"`
+	UpdatedAt        int64              `json:"updated_at,omitempty"`
 }
 
-// MessageRole represents the role of message sender
+// MessageRole represents the role of message sender.
 type MessageRole string
 
 const (
-	MessageRoleUnknown MessageRole = "unknown"
-	// MessageRoleUser Indicates that the content of the message is sent by the user.
-	MessageRoleUser MessageRole = "user"
-	// MessageRoleAssistant Indicates that the content of the message is sent by the bot.
+	MessageRoleUnknown   MessageRole = "unknown"
+	MessageRoleUser      MessageRole = "user"
 	MessageRoleAssistant MessageRole = "assistant"
 )
 
@@ -83,70 +73,38 @@ func (m MessageRole) String() string {
 	return string(m)
 }
 
-// MessageType represents the type of message
+// MessageType represents the type of message.
 type MessageType string
 
 const (
-	// MessageTypeQuestion User input content.
-	MessageTypeQuestion MessageType = "question"
-
-	// MessageTypeAnswer The message content returned by the Bot to the user, supporting incremental return.
-	MessageTypeAnswer MessageType = "answer"
-
-	// MessageTypeFunctionCall Intermediate results of the function (function call) called during the
-	// Bot conversation process.
+	MessageTypeQuestion     MessageType = "question"
+	MessageTypeAnswer       MessageType = "answer"
 	MessageTypeFunctionCall MessageType = "function_call"
-
-	// MessageTypeToolOutput Results returned after calling the tool (function call).
-	MessageTypeToolOutput MessageType = "tool_output"
-
-	// MessageTypeToolResponse Results returned after calling the tool (function call).
+	MessageTypeToolOutput   MessageType = "tool_output"
 	MessageTypeToolResponse MessageType = "tool_response"
-
-	// MessageTypeFollowUp If the user question suggestion switch is turned on in the Bot configuration,
-	// the reply content related to the recommended questions will be returned.
-	MessageTypeFollowUp MessageType = "follow_up"
-
-	MessageTypeUnknown MessageType = ""
+	MessageTypeFollowUp     MessageType = "follow_up"
+	MessageTypeVerbose      MessageType = "verbose"
+	MessageTypeUnknown      MessageType = ""
 )
 
-// MessageContentType represents the type of message content
+// MessageContentType represents the type of message content.
 type MessageContentType string
 
 const (
-	// MessageContentTypeText Text.
-	MessageContentTypeText MessageContentType = "text"
-
-	// MessageContentTypeObjectString Multimodal content, that is, a combination of text and files,
-	// or a combination of text and images.
+	MessageContentTypeText         MessageContentType = "text"
 	MessageContentTypeObjectString MessageContentType = "object_string"
-
-	// MessageContentTypeCard This enum value only appears in the interface response and is not supported as an
-	// input parameter.
-	MessageContentTypeCard MessageContentType = "card"
-
-	// MessageContentTypeAudio If there is a audioVoices message in the input message,
-	// the conversation.audio.delta event will be returned in the streaming response event.
-	MessageContentTypeAudio MessageContentType = "audio"
+	MessageContentTypeCard         MessageContentType = "card"
+	MessageContentTypeAudio        MessageContentType = "audio"
 )
 
-// MessageObjectString represents a multimodal message object
+// MessageObjectString represents a multimodal message item.
 type MessageObjectString struct {
-	// The content type of the multimodal message.
-	Type MessageObjectStringType `json:"type"`
-
-	// Text content. Required when type is text.
-	Text string `json:"text,omitempty"`
-
-	// The ID of the file or image content.
-	FileID string `json:"file_id,omitempty"`
-
-	// The online address of the file or image content. Must be a valid address that is publicly
-	// accessible. file_id or file_url must be specified when type is file or image.
-	FileURL string `json:"file_url,omitempty"`
+	Type    MessageObjectStringType `json:"type"`
+	Text    string                  `json:"text,omitempty"`
+	FileURL string                  `json:"file_url,omitempty"`
 }
 
-// MessageObjectStringType represents the type of multimodal message content
+// MessageObjectStringType represents the type of multimodal message item.
 type MessageObjectStringType string
 
 const (
@@ -156,7 +114,6 @@ const (
 	MessageObjectStringTypeAudio MessageObjectStringType = "audio"
 )
 
-// NewTextMessageObject Helper functions for creating MessageObjectString
 func NewTextMessageObject(text string) *MessageObjectString {
 	return &MessageObjectString{
 		Type: MessageObjectStringTypeText,
@@ -171,31 +128,10 @@ func NewImageMessageObjectByURL(fileURL string) *MessageObjectString {
 	}
 }
 
-func NewImageMessageObjectByID(fileID string) *MessageObjectString {
-	return &MessageObjectString{
-		Type:   MessageObjectStringTypeImage,
-		FileID: fileID,
-	}
-}
-
-func NewFileMessageObjectByID(fileID string) *MessageObjectString {
-	return &MessageObjectString{
-		Type:   MessageObjectStringTypeFile,
-		FileID: fileID,
-	}
-}
-
 func NewFileMessageObjectByURL(fileURL string) *MessageObjectString {
 	return &MessageObjectString{
 		Type:    MessageObjectStringTypeFile,
 		FileURL: fileURL,
-	}
-}
-
-func NewAudioMessageObjectByID(fileID string) *MessageObjectString {
-	return &MessageObjectString{
-		Type:   MessageObjectStringTypeAudio,
-		FileID: fileID,
 	}
 }
 

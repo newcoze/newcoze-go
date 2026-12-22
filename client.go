@@ -6,19 +6,9 @@ import (
 )
 
 type CozeAPI struct {
-	Audio         *audio
-	Conversations *conversations
-	Workflows     *workflows
-	Workspaces    *workspace
-	Datasets      *datasets
-	Files         *files
-	Folders       *folders
-	Users         *users
-	Variables     *variables
-	Enterprises   *enterprises
-	WebSockets    *websockets
-	Stores        *stores
-	baseURL       string
+	Workflows *workflows
+	Datasets  *datasets
+	baseURL   string
 }
 
 type clientOption struct {
@@ -33,21 +23,21 @@ type clientOption struct {
 
 type CozeAPIOption func(*clientOption)
 
-// WithBaseURL adds the base URL for the API
+// WithBaseURL sets the base URL for the API.
 func WithBaseURL(baseURL string) CozeAPIOption {
 	return func(opt *clientOption) {
 		opt.baseURL = baseURL
 	}
 }
 
-// WithHttpClient sets a custom HTTP core
+// WithHttpClient sets a custom HTTP client.
 func WithHttpClient(client HTTPClient) CozeAPIOption {
 	return func(opt *clientOption) {
 		opt.client = client
 	}
 }
 
-// WithLogLevel sets the logging level
+// WithLogLevel sets the logging level.
 func WithLogLevel(level LogLevel) CozeAPIOption {
 	return func(opt *clientOption) {
 		opt.logLevel = level
@@ -77,7 +67,7 @@ func NewCozeAPI(auth Auth, opts ...CozeAPIOption) CozeAPI {
 	opt := &clientOption{
 		baseURL:  ComBaseURL,
 		client:   nil,
-		logLevel: LogLevelInfo, // Default log level is Info
+		logLevel: LogLevelInfo,
 		auth:     auth,
 	}
 	for _, option := range opts {
@@ -85,29 +75,18 @@ func NewCozeAPI(auth Auth, opts ...CozeAPIOption) CozeAPI {
 	}
 	if opt.client == nil {
 		opt.client = &http.Client{
-			Timeout: time.Second * 5,
+			Timeout: time.Second * 60,
 		}
 	}
 
-	core := newCore(opt)
+	c := newCore(opt)
 	setLevel(opt.logLevel)
 
-	cozeClient := CozeAPI{
-		Audio:         newAudio(core),
-		Conversations: newConversations(core),
-		Workflows:     newWorkflows(core),
-		Workspaces:    newWorkspace(core),
-		Datasets:      newDatasets(core),
-		Files:         newFiles(core),
-		Folders:       newFolders(core),
-		Users:         newUsers(core),
-		Variables:     newVariables(core),
-		Enterprises:   newEnterprises(core),
-		WebSockets:    newWebSockets(core),
-		Stores:        newStores(core),
-		baseURL:       opt.baseURL,
+	return CozeAPI{
+		Workflows: newWorkflows(c),
+		Datasets:  newDatasets(c),
+		baseURL:   opt.baseURL,
 	}
-	return cozeClient
 }
 
 type core struct {
@@ -117,7 +96,7 @@ type core struct {
 func newCore(opt *clientOption) *core {
 	if opt.client == nil {
 		opt.client = &http.Client{
-			Timeout: time.Second * 5,
+			Timeout: time.Second * 60,
 		}
 	}
 	return &core{

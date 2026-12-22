@@ -11,36 +11,41 @@ import (
 func main() {
 	token := os.Getenv("COZE_API_TOKEN")
 	authCli := coze.NewTokenAuth(token)
-
 	client := coze.NewCozeAPI(authCli, coze.WithBaseURL(os.Getenv("COZE_API_BASE")))
 
 	ctx := context.Background()
-
-	spaceID := os.Getenv("WORKSPACE_ID")
-
-	// Create list request with pagination parameters
-	req := &coze.ListDatasetsReq{
-		SpaceID:  spaceID,
-		PageSize: 2,
+	pager, err := client.Datasets.List(ctx, &coze.ListDatasetsReq{
 		PageNum:  1,
-	}
-
-	// Get paginated results
-	datasets, err := client.Datasets.List(ctx, req)
+		PageSize: 20,
+	})
 	if err != nil {
-		fmt.Printf("Failed to list datasets: %v\n", err)
+		fmt.Printf("Error listing datasets: %v\n", err)
 		return
 	}
 
-	for datasets.Next() {
-		fmt.Println(datasets.Current())
+	var ids []string
+	for pager.Next() {
+		ds := pager.Current()
+		fmt.Printf("Dataset: id=%s name=%s docs=%d slices=%d\n", ds.DatasetID, ds.Name, ds.DocCount, ds.SliceCount)
+		ids = append(ids, ds.DatasetID)
 	}
-	if datasets.Err() != nil {
-		fmt.Println("Error fetching datasets:", datasets.Err())
+	if err := pager.Err(); err != nil {
+		fmt.Printf("Pager error: %v\n", err)
 		return
 	}
 
-	// the page result will return followed information
-	fmt.Println("total:", datasets.Total())
-	fmt.Println("has_more:", datasets.HasMore())
+	if len(ids) > 0 {
+		ret, err := client.Datasets.Retrieve(ctx, &coze.RetrieveDatasetsReq{
+			DatasetIDs: ids[:1],
+			Query:      "quick start",
+			SearchType: coze.SearchTypeHybrid,
+		})
+		if err != nil {
+			fmt.Printf("Error retrieving dataset: %v\n", err)
+			return
+		}
+		for _, chunk := range ret.Chunks {
+			fmt.Printf("Chunk: score=%.3f doc=%s content=%s\n", chunk.Score, chunk.DocumentName, chunk.Content)
+		}
+	}
 }

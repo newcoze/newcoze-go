@@ -3,43 +3,31 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
 	"os"
 
 	"github.com/coze-dev/coze-go"
 )
 
 func main() {
-	cozeAPIToken := os.Getenv("COZE_API_TOKEN")
-	cozeAPIBase := os.Getenv("COZE_API_BASE")
-	if cozeAPIBase == "" {
-		cozeAPIBase = coze.CnBaseURL
-	}
-	workspaceID := os.Getenv("COZE_WORKSPACE_ID")
+	token := os.Getenv("COZE_API_TOKEN")
+	authCli := coze.NewTokenAuth(token)
+	client := coze.NewCozeAPI(authCli, coze.WithBaseURL(os.Getenv("COZE_API_BASE")))
 
-	// Init the Coze client through the access_token.
-	authCli := coze.NewTokenAuth(cozeAPIToken)
-	client := coze.NewCozeAPI(authCli, coze.WithBaseURL(cozeAPIBase))
 	ctx := context.Background()
-
-	// List workflows
-	listResp, err := client.Workflows.List(ctx, &coze.ListWorkflowReq{
-		WorkspaceID: &workspaceID,
-		PageSize:    10,
-		PageNum:     1,
+	pager, err := client.Workflows.List(ctx, &coze.ListWorkflowReq{
+		PageNum:  1,
+		PageSize: 20,
 	})
 	if err != nil {
-		log.Fatalf("List workflows failed: %v", err)
+		fmt.Printf("Error listing workflows: %v\n", err)
 		return
 	}
 
-	for listResp.HasMore() {
-		item := listResp.Current()
-		fmt.Printf("Workflow: %+v\n", item)
+	for pager.Next() {
+		wf := pager.Current()
+		fmt.Printf("Workflow: id=%s name=%s mode=%s version=%s\n", wf.WorkflowID, wf.WorkflowName, wf.WorkflowMode, wf.LatestVersion)
 	}
-	err = listResp.Err()
-	if err != nil {
-		log.Fatalf("List workflows failed: %v", err)
-		return
+	if err := pager.Err(); err != nil {
+		fmt.Printf("Pager error: %v\n", err)
 	}
 }

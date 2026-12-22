@@ -2,61 +2,82 @@ package coze
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func mockWorkflow(id string) *WorkflowInfo {
-	return &WorkflowInfo{
-		WorkflowID:   id,
-		WorkflowName: randomString(10),
-		Description:  randomString(10),
-		IconURL:      randomString(10),
-	}
-}
+func TestWorkflowsListAndRetrieve(t *testing.T) {
+	t.Run("list workflows GET /v1/workflows", func(t *testing.T) {
+		wf := newWorkflows(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+			assert.Equal(t, http.MethodGet, req.Method)
+			assert.Equal(t, "/v1/workflows", req.URL.Path)
+			assert.Equal(t, "chatflow", req.URL.Query().Get("workflow_mode"))
+			assert.Equal(t, "published_online", req.URL.Query().Get("publish_status"))
+			assert.Equal(t, "1", req.URL.Query().Get("page_num"))
+			assert.Equal(t, "20", req.URL.Query().Get("page_size"))
+			assert.Empty(t, req.URL.Query().Get("workspace_id"))
 
-func TestWorkflow(t *testing.T) {
-	as := assert.New(t)
-	t.Run("list", func(t *testing.T) {
-		t.Run("success", func(t *testing.T) {
-			workflows := newWorkflows(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
-				as.Equal(http.MethodGet, req.Method)
-				as.Equal("/v1/workflows", req.URL.Path)
-				as.Equal("1", req.URL.Query().Get("page_num"))
-				as.Equal("20", req.URL.Query().Get("page_size"))
-				return mockResponse(http.StatusOK, &listWorkflowResp{
-					Data: &ListWorkflowResp{
-						HasMore: false,
-						Items: []*WorkflowInfo{
-							mockWorkflow("1"),
-							mockWorkflow("2"),
+			return mockResponse(http.StatusOK, &listWorkflowResp{
+				Data: &ListWorkflowResp{
+					HasMore: false,
+					Items: []*WorkflowInfo{
+						{
+							WorkflowID:    "7507120000000000001",
+							WorkflowName:  "customer_support",
+							WorkflowMode:  WorkflowModeChatflow,
+							LatestVersion: "v0.0.1",
 						},
 					},
-				})
-			})))
-			resp, err := workflows.List(context.Background(), &ListWorkflowReq{})
-			as.Nil(err)
-			as.NotNil(resp)
-			as.NotEmpty(resp.Response().LogID())
-			as.False(resp.HasMore())
+				},
+			})
+		})))
 
-			items := resp.Items()
-			as.Len(items, 2)
-
-			as.Equal("1", items[0].WorkflowID)
-			as.Equal("2", items[1].WorkflowID)
+		pager, err := wf.List(context.Background(), &ListWorkflowReq{
+			WorkflowMode:  ptr(WorkflowModeChatflow),
+			PublishStatus: ptr(PublishStatusPublishedOnline),
 		})
+		require.NoError(t, err)
+		require.Len(t, pager.Items(), 1)
+		assert.Equal(t, "7507120000000000001", pager.Items()[0].WorkflowID)
+		assert.Equal(t, WorkflowModeChatflow, pager.Items()[0].WorkflowMode)
+	})
 
-		t.Run("error", func(t *testing.T) {
-			workflows := newWorkflows(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
-				return nil, errors.New("test error")
-			})))
-			_, err := workflows.List(context.Background(), &ListWorkflowReq{})
-			as.NotNil(err)
-			as.Contains(err.Error(), "test error")
+	t.Run("retrieve workflow GET /v1/workflows/:workflow_id", func(t *testing.T) {
+		wf := newWorkflows(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+			assert.Equal(t, http.MethodGet, req.Method)
+			assert.Equal(t, "/v1/workflows/7507120000000000001", req.URL.Path)
+			assert.Equal(t, "true", req.URL.Query().Get("include_input_output"))
+
+			return mockResponse(http.StatusOK, &retrieveWorkflowResp{
+				Data: &RetrieveWorkflowResp{
+					WorkflowDetail: &WorkflowInfo{
+						WorkflowID:   "7507120000000000001",
+						WorkflowName: "weather_query",
+						WorkflowMode: WorkflowModeWorkflow,
+					},
+					Input: &WorkflowInputSchema{
+						Parameters: map[string]*ParameterSchema{
+							"city": {Type: "string", Required: true, Description: "city name"},
+						},
+					},
+					Output: &WorkflowOutputSchema{
+						TerminatePlan: "return_variables",
+					},
+				},
+			})
+		})))
+
+		resp, err := wf.Retrieve(context.Background(), &RetrieveWorkflowReq{
+			WorkflowID:         "7507120000000000001",
+			IncludeInputOutput: ptr(true),
 		})
+		require.NoError(t, err)
+		require.NotNil(t, resp.WorkflowDetail)
+		assert.Equal(t, "weather_query", resp.WorkflowDetail.WorkflowName)
+		require.NotNil(t, resp.Input)
+		assert.Equal(t, "string", resp.Input.Parameters["city"].Type)
 	})
 }

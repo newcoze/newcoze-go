@@ -9,56 +9,78 @@ import (
 	"strings"
 )
 
-// Create 执行工作流
-//
-// docs: https://www.coze.cn/open/docs/developer_guides/workflow_run
+// Create runs a workflow synchronously or asynchronously (POST /v1/workflows/run).
 func (r *workflowRuns) Create(ctx context.Context, req *RunWorkflowsReq) (*RunWorkflowsResp, error) {
 	request := &RawRequestReq{
 		Method: http.MethodPost,
-		URL:    "/v1/workflow/run",
+		URL:    "/v1/workflows/run",
 		Body:   req,
 	}
 	response := new(runWorkflowsResp)
 	err := r.client.rawRequest(ctx, request, response)
-	return response.RunWorkflowsResp, err
-}
-
-// Resume 恢复运行工作流
-//
-// docs: https://www.coze.cn/open/docs/developer_guides/workflow_resume
-func (r *workflowRuns) Resume(ctx context.Context, req *ResumeRunWorkflowsReq) (Stream[WorkflowEvent], error) {
-	request := &RawRequestReq{
-		Method: http.MethodPost,
-		URL:    "/v1/workflow/stream_resume",
-		Body:   req,
+	if err != nil {
+		return nil, err
 	}
-	response := new(runWorkflowsResp)
-	err := r.client.rawRequest(ctx, request, response)
-	return newStream(ctx, r.client, response.HTTPResponse, parseWorkflowEvent), err
+	if response.RunWorkflowsResp == nil {
+		response.RunWorkflowsResp = &RunWorkflowsResp{}
+	}
+	response.RunWorkflowsResp.setHTTPResponse(response.baseResponse.HTTPResponse)
+	return response.RunWorkflowsResp, nil
 }
 
-// Stream 流式执行工作流
-//
-// docs: https://www.coze.cn/open/docs/developer_guides/workflow_stream_run
+// Stream runs a workflow with SSE streaming response (POST /v1/workflows/stream_run).
 func (r *workflowRuns) Stream(ctx context.Context, req *RunWorkflowsReq) (Stream[WorkflowEvent], error) {
 	request := &RawRequestReq{
 		Method: http.MethodPost,
-		URL:    "/v1/workflow/stream_run",
+		URL:    "/v1/workflows/stream_run",
 		Body:   req,
 	}
 	response := new(runWorkflowsResp)
 	err := r.client.rawRequest(ctx, request, response)
-	return newStream(ctx, r.client, response.HTTPResponse, parseWorkflowEvent), err
+	if err != nil {
+		return nil, err
+	}
+	return newStream(ctx, r.client, response.HTTPResponse, parseWorkflowEvent), nil
 }
 
-// WorkflowEvent represents an event in a workflow
+// Resume resumes an interrupted workflow non-streaming (POST /v1/workflows/resume).
+func (r *workflowRuns) Resume(ctx context.Context, req *ResumeRunWorkflowsReq) (*RunWorkflowsResp, error) {
+	request := &RawRequestReq{
+		Method: http.MethodPost,
+		URL:    "/v1/workflows/resume",
+		Body:   req,
+	}
+	response := new(runWorkflowsResp)
+	err := r.client.rawRequest(ctx, request, response)
+	if err != nil {
+		return nil, err
+	}
+	if response.RunWorkflowsResp == nil {
+		response.RunWorkflowsResp = &RunWorkflowsResp{}
+	}
+	response.RunWorkflowsResp.setHTTPResponse(response.baseResponse.HTTPResponse)
+	return response.RunWorkflowsResp, nil
+}
+
+// StreamResume resumes an interrupted workflow with SSE streaming response (POST /v1/workflows/stream_resume).
+func (r *workflowRuns) StreamResume(ctx context.Context, req *ResumeRunWorkflowsReq) (Stream[WorkflowEvent], error) {
+	request := &RawRequestReq{
+		Method: http.MethodPost,
+		URL:    "/v1/workflows/stream_resume",
+		Body:   req,
+	}
+	response := new(runWorkflowsResp)
+	err := r.client.rawRequest(ctx, request, response)
+	if err != nil {
+		return nil, err
+	}
+	return newStream(ctx, r.client, response.HTTPResponse, parseWorkflowEvent), nil
+}
+
+// WorkflowEvent represents an SSE event in a workflow stream.
 type WorkflowEvent struct {
-	// The event ID of this message in the interface response. It starts from 0.
-	ID int `json:"id"`
-
-	// The current streaming data packet event.
-	Event WorkflowEventType `json:"event"`
-
+	ID        int                     `json:"id"`
+	Event     WorkflowEventType       `json:"event"`
 	Message   *WorkflowEventMessage   `json:"message,omitempty"`
 	Interrupt *WorkflowEventInterrupt `json:"interrupt,omitempty"`
 	Error     *WorkflowEventError     `json:"error,omitempty"`
@@ -74,131 +96,69 @@ func (e *WorkflowEvent) IsDone() bool {
 	return e.Event == WorkflowEventTypeDone
 }
 
-// WorkflowEventError represents an error event in a workflow
 type WorkflowEventError struct {
-	// Status code. 0 represents a successful API call. Other values indicate that the call has
-	// failed. You can determine the detailed reason for the error through the error_message field.
-	ErrorCode int `json:"error_code"`
-
-	// Status message. You can get detailed error information when the API call fails.
+	ErrorCode    int    `json:"error_code"`
 	ErrorMessage string `json:"error_message"`
+	DebugURL     string `json:"debug_url,omitempty"`
 }
 
-// WorkflowEventInterrupt represents an interruption event in a workflow
 type WorkflowEventInterrupt struct {
-	// The content of interruption event.
-	InterruptData *WorkflowEventInterruptData `json:"interrupt_data"`
-
-	// The name of the node that outputs the message, such as "Question".
-	NodeTitle string `json:"node_title"`
+	InterruptData *InterruptData `json:"interrupt_data"`
+	NodeTitle     string         `json:"node_title,omitempty"`
 }
 
-// WorkflowEventInterruptData represents the data of an interruption event
-type WorkflowEventInterruptData struct {
-	// The workflow interruption event ID, which should be passed back when resuming the workflow.
-	EventID string `json:"event_id"`
-
-	// The type of workflow interruption, which should be passed back when resuming the workflow.
-	Type int `json:"type"`
+type WorkflowEventMessage struct {
+	Content      string `json:"content"`
+	ContentType  string `json:"content_type,omitempty"`
+	NodeID       string `json:"node_id,omitempty"`
+	NodeTitle    string `json:"node_title,omitempty"`
+	NodeType     string `json:"node_type,omitempty"`
+	NodeSeqID    string `json:"node_seq_id,omitempty"`
+	NodeIsFinish bool   `json:"node_is_finish,omitempty"`
+	Usage        *Usage `json:"usage,omitempty"`
 }
 
-// ParseWorkflowEventError parses JSON string to WorkflowEventError
+type WorkflowEventType string
+
+const (
+	WorkflowEventTypeMessage   WorkflowEventType = "Message"
+	WorkflowEventTypeError     WorkflowEventType = "Error"
+	WorkflowEventTypeDone      WorkflowEventType = "Done"
+	WorkflowEventTypeInterrupt WorkflowEventType = "Interrupt"
+	WorkflowEventTypePing      WorkflowEventType = "PING"
+	WorkflowEventTypeUnknown   WorkflowEventType = "unknown"
+)
+
+// RunWorkflowsReq represents request for POST /v1/workflows/run and /v1/workflows/stream_run.
+type RunWorkflowsReq struct {
+	WorkflowID      string         `json:"workflow_id"`
+	Parameters      map[string]any `json:"parameters,omitempty"`
+	IsAsync         bool           `json:"is_async,omitempty"`
+	WorkflowVersion string         `json:"workflow_version,omitempty"`
+}
+
+// ResumeRunWorkflowsReq represents request for POST /v1/workflows/resume and /v1/workflows/stream_resume.
+type ResumeRunWorkflowsReq struct {
+	WorkflowID    string `json:"workflow_id"`
+	EventID       string `json:"event_id"`
+	ResumeData    string `json:"resume_data"`
+	InterruptType int    `json:"interrupt_type"`
+}
+
 func ParseWorkflowEventError(data string) (*WorkflowEventError, error) {
 	var err WorkflowEventError
-	if err := json.Unmarshal([]byte(data), &err); err != nil {
-		return nil, err
+	if uErr := json.Unmarshal([]byte(data), &err); uErr != nil {
+		return nil, uErr
 	}
 	return &err, nil
 }
 
-// ParseWorkflowEventInterrupt parses JSON string to WorkflowEventInterrupt
 func ParseWorkflowEventInterrupt(data string) (*WorkflowEventInterrupt, error) {
 	var interrupt WorkflowEventInterrupt
-	if err := json.Unmarshal([]byte(data), &interrupt); err != nil {
-		return nil, err
+	if uErr := json.Unmarshal([]byte(data), &interrupt); uErr != nil {
+		return nil, uErr
 	}
 	return &interrupt, nil
-}
-
-// WorkflowEventMessage represents a message event in a workflow
-type WorkflowEventMessage struct {
-	// The content of the streamed output message.
-	Content string `json:"content"`
-
-	// The name of the node that outputs the message, such as the message node or end node.
-	NodeTitle string `json:"node_title"`
-
-	// The message ID of this message within the node, starting at 0.
-	NodeSeqID string `json:"node_seq_id"`
-
-	// Whether the current message is the last data packet for this node.
-	NodeIsFinish bool `json:"node_is_finish"`
-
-	// Additional fields.
-	Ext map[string]any `json:"ext,omitempty"`
-
-	// Detailed information about Token consumption.
-	Usage *ChatUsage `json:"usage,omitempty"`
-}
-
-// WorkflowEventType represents the type of workflow event
-type WorkflowEventType string
-
-const (
-	// WorkflowEventTypeMessage mean the output message from the workflow node, such as the output message
-	// from the message node or end node. You can view the specific message content in data.
-	WorkflowEventTypeMessage WorkflowEventType = "Message"
-
-	// WorkflowEventTypeError mean An error has occurred. You can view the error_code and error_message
-	// in data to troubleshoot the issue.
-	WorkflowEventTypeError WorkflowEventType = "Error"
-
-	// WorkflowEventTypeDone mean the end of the workflow execution, where data is empty.
-	WorkflowEventTypeDone WorkflowEventType = "Done"
-
-	// WorkflowEventTypeInterrupt mean workflow has been interrupted, where the data field contains
-	// specific interruption information.
-	WorkflowEventTypeInterrupt WorkflowEventType = "Interrupt"
-
-	// WorkflowEventTypePing mean ping-pong message.
-	WorkflowEventTypePing WorkflowEventType = "PING"
-
-	// WorkflowEventTypeUnknown mean unknown event
-	WorkflowEventTypeUnknown WorkflowEventType = "unknown"
-)
-
-// RunWorkflowsReq represents request for running workflow
-type RunWorkflowsReq struct {
-	// The ID of the workflow, which should have been published.
-	WorkflowID string `json:"workflow_id"`
-
-	// Input parameters and their values for the starting node of the workflow.
-	Parameters map[string]any `json:"parameters,omitempty"`
-
-	// Used to specify some additional fields.
-	Ext map[string]string `json:"ext,omitempty"`
-
-	// Whether to runs asynchronously.
-	IsAsync bool `json:"is_async,omitempty"`
-
-	// The workflow version is valid only when the workflow is from the repository.
-	// If no version is specified, the latest version is executed by default.
-	WorkflowVersion string `json:"workflow_version,omitempty"`
-}
-
-// ResumeRunWorkflowsReq represents request for resuming workflow runs
-type ResumeRunWorkflowsReq struct {
-	// The ID of the workflow, which should have been published.
-	WorkflowID string `json:"workflow_id"`
-
-	// Event ID
-	EventID string `json:"event_id"`
-
-	// Resume data
-	ResumeData string `json:"resume_data"`
-
-	// Interrupt type
-	InterruptType int `json:"interrupt_type"`
 }
 
 func parseWorkflowEvent(ctx context.Context, core *core, lineBytes []byte, reader *bufio.Reader) (*WorkflowEvent, bool, error) {
@@ -206,18 +166,18 @@ func parseWorkflowEvent(ctx context.Context, core *core, lineBytes []byte, reade
 	if strings.HasPrefix(line, "id:") {
 		id := strings.TrimSpace(line[3:])
 		core.Log(ctx, LogLevelDebug, "receive workflow event, id: %s", id)
-		data, err := reader.ReadString('\n')
+		eventLineRaw, err := reader.ReadString('\n')
 		if err != nil {
 			return nil, false, err
 		}
-		event := strings.TrimSpace(data[6:])
+		event := strings.TrimSpace(strings.TrimPrefix(eventLineRaw, "event:"))
 		core.Log(ctx, LogLevelDebug, "receive workflow event, event: %s", event)
-		data, err = reader.ReadString('\n')
+		dataLineRaw, err := reader.ReadString('\n')
 		if err != nil {
 			return nil, false, err
 		}
-		data = strings.TrimSpace(data[5:])
-		core.Log(ctx, LogLevelDebug, "receive workflow data, event: %s", data)
+		data := strings.TrimSpace(strings.TrimPrefix(dataLineRaw, "data:"))
+		core.Log(ctx, LogLevelDebug, "receive workflow data, data: %s", data)
 
 		eventLine := map[string]string{
 			"id":    id,
@@ -240,7 +200,6 @@ func parseWorkflowEventMessage(id int, data string) (*WorkflowEvent, error) {
 	if err := json.Unmarshal([]byte(data), &message); err != nil {
 		return nil, err
 	}
-
 	return &WorkflowEvent{
 		ID:      id,
 		Event:   WorkflowEventTypeMessage,
@@ -253,7 +212,6 @@ func parseWorkflowEventInterrupt(id int, data string) (*WorkflowEvent, error) {
 	if err := json.Unmarshal([]byte(data), &interrupt); err != nil {
 		return nil, err
 	}
-
 	return &WorkflowEvent{
 		ID:        id,
 		Event:     WorkflowEventTypeInterrupt,
@@ -266,7 +224,6 @@ func parseWorkflowEventError(id int, data string) (*WorkflowEvent, error) {
 	if err := json.Unmarshal([]byte(data), &errorEvent); err != nil {
 		return nil, err
 	}
-
 	return &WorkflowEvent{
 		ID:    id,
 		Event: WorkflowEventTypeError,
@@ -276,8 +233,8 @@ func parseWorkflowEventError(id int, data string) (*WorkflowEvent, error) {
 
 func parseWorkflowEventDone(id int, data string) (*WorkflowEvent, error) {
 	var debugURL WorkflowEventDebugURL
-	if err := json.Unmarshal([]byte(data), &debugURL); err != nil {
-		return nil, err
+	if data != "" && data != "{}" {
+		_ = json.Unmarshal([]byte(data), &debugURL)
 	}
 	return &WorkflowEvent{
 		ID:       id,

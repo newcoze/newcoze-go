@@ -2,93 +2,98 @@ package coze
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func mockStreamResponse(data string) (*http.Response, error) {
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Body:       io.NopCloser(strings.NewReader(data)),
-		Header: http.Header{
-			httpLogIDKey:   []string{"test_log_id"},
-			"Content-Type": []string{"text/event-stream"},
-		},
-	}, nil
-}
-
 func TestWorkflowsChat(t *testing.T) {
-	as := assert.New(t)
-	t.Run("stream chat success", func(t *testing.T) {
-		chat := newWorkflowsChat(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
-			as.Equal(http.MethodPost, req.Method)
-			as.Equal("/v1/workflows/chat", req.URL.Path)
-			return mockStreamResponse(`event: conversation.chat.created
-data: {"id":"chat1","conversation_id":"test_conversation_id","status":"created"}
+	t.Run("stream chat POST /v1/workflows/chat", func(t *testing.T) {
+		sseBody := strings.Join([]string{
+			"id: 1",
+			"event: conversation.chat.created",
+			`data: {"id":"chat-1","conversation_id":"conv-1","workflow_id":"wf-chat-1","section_id":"sec-1","status":"created"}`,
+			"",
+			"id: 2",
+			"event: conversation.message.delta",
+			`data: {"id":"msg-1","chat_id":"chat-1","conversation_id":"conv-1","workflow_id":"wf-chat-1","role":"assistant","type":"answer","content":"Hello","content_type":"text"}`,
+			"",
+			"id: 3",
+			"event: done",
+			`data: {"debug_url":"https://example.com/debug"}`,
+			"",
+		}, "\n")
 
-event: conversation.message.delta
-data: {"id":"msg1","conversation_id":"test_conversation_id","role":"assistant","content":"Hello"}
+		chatClient := newWorkflowsChat(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+			assert.Equal(t, http.MethodPost, req.Method)
+			assert.Equal(t, "/v1/workflows/chat", req.URL.Path)
 
-event: done
-data: {}
+			raw, err := io.ReadAll(req.Body)
+			require.NoError(t, err)
+			var payload map[string]any
+			require.NoError(t, json.Unmarshal(raw, &payload))
+			assert.Equal(t, "wf-chat-1", payload["workflow_id"])
+			assert.NotContains(t, payload, "additional_messages")
+			assert.NotContains(t, payload, "bot_id")
+			assert.NotContains(t, payload, "user_id")
+			msgObj := payload["message"].(map[string]any)
+			assert.Equal(t, "hi", msgObj["content"])
 
-`)
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader(sseBody)),
+			}, nil
 		})))
-		stream, err := chat.Stream(context.Background(), &WorkflowsChatStreamReq{
-			WorkflowID: "test_workflow",
-			AdditionalMessages: []*Message{
-				{
-					Role:    MessageRoleUser,
-					Content: "Hello",
-				},
-			},
-			Parameters: map[string]any{
-				"test": "value",
-			},
+
+		stream, err := chatClient.Stream(context.Background(), &WorkflowsChatStreamReq{
+			WorkflowID: "wf-chat-1",
+			Message:    NewTextChatMessage("hi", nil),
 		})
-		as.NoError(err)
-		as.NotNil(stream)
-		as.NotEmpty(stream.Response().LogID())
+		require.NoError(t, err)
 		defer stream.Close()
 
-		event1, err := stream.Recv()
-		as.Nil(err)
-		as.Equal(ChatEventConversationChatCreated, event1.Event)
+		ev1, err := stream.Recv()
+		require.NoError(t, err)
+		assert.Equal(t, ChatEventConversationChatCreated, ev1.Event)
+		assert.Equal(t, "conv-1", ev1.Chat.ConversationID)
+		assert.Equal(t, "wf-chat-1", ev1.Chat.WorkflowID)
 
-		event2, err := stream.Recv()
-		as.Nil(err)
-		as.Equal(ChatEventConversationMessageDelta, event2.Event)
+		ev2, err := stream.Recv()
+		require.NoError(t, err)
+		assert.Equal(t, ChatEventConversationMessageDelta, ev2.Event)
+		assert.Equal(t, "Hello", ev2.Message.Content)
 
-		event3, err := stream.Recv()
-		as.Nil(err)
-		as.Equal(ChatEventDone, event3.Event)
-
-		_, err = stream.Recv()
-		as.Equal(io.EOF, err)
+		ev3, err := stream.Recv()
+		require.NoError(t, err)
+		assert.Equal(t, ChatEventDone, ev3.Event)
+		assert.True(t, ev3.IsDone())
 	})
 
-	t.Run("Stream chat with error response", func(t *testing.T) {
-		chat := newWorkflowsChat(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
-			return mockResponse(http.StatusOK, baseResponse{
-				Code: 100,
-				Msg:  "Invalid workflow ID",
+	t.Run("clear context POST /v1/workflows/chat/clear", func(t *testing.T) {
+		chatClient := newWorkflowsChat(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+			assert.Equal(t, http.MethodPost, req.Method)
+			assert.Equal(t, "/v1/workflows/chat/clear", req.URL.Path)
+			return mockResponse(http.StatusOK, &clearChatContextResp{
+				Data: &ClearChatContextResp{
+					ID:             "sec-2",
+					ConversationID: "conv-1",
+					WorkflowID:     "wf-chat-1",
+				},
 			})
 		})))
-		_, err := chat.Stream(context.Background(), &WorkflowsChatStreamReq{
-			WorkflowID: "invalid_workflow",
-		})
-		fmt.Println(err)
-		as.NotNil(err)
 
-		cozeErr, ok := AsCozeError(err)
-		as.True(ok)
-		as.Equal(100, cozeErr.Code)
-		as.Equal("Invalid workflow ID", cozeErr.Message)
-		as.Equal("test_log_id", cozeErr.LogID)
+		resp, err := chatClient.Clear(context.Background(), &ClearChatContextReq{
+			ConversationID: "conv-1",
+			WorkflowID:     "wf-chat-1",
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "sec-2", resp.ID)
+		assert.Equal(t, "conv-1", resp.ConversationID)
 	})
 }

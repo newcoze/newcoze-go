@@ -13,62 +13,55 @@ import (
 )
 
 func main() {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	// Get an access_token through personal access token or oauth.
 	token := os.Getenv("COZE_API_TOKEN")
 	workflowID := os.Getenv("COZE_WORKFLOW_ID")
 	authCli := coze.NewTokenAuth(token)
 
-	customClient := &http.Client{
-		Timeout: time.Minute * 20,
-	}
-
-	// Init the Coze client through the access_token.
 	cozeCli := coze.NewCozeAPI(authCli,
 		coze.WithBaseURL(os.Getenv("COZE_API_BASE")),
-		coze.WithHttpClient(customClient),
+		coze.WithHttpClient(&http.Client{Timeout: 5 * time.Minute}),
 	)
 
-	//
-	// Step one, create chats
-	req := &coze.WorkflowsChatStreamReq{
+	ctx := context.Background()
+	stream, err := cozeCli.Workflows.Chat.Stream(ctx, &coze.WorkflowsChatStreamReq{
 		WorkflowID: workflowID,
-		AdditionalMessages: []*coze.Message{
-			coze.BuildUserQuestionText("What can you do?", nil),
-		},
-		Parameters: map[string]any{
-			"name": "John",
-		},
-	}
-
-	resp, err := cozeCli.Workflows.Chat.Stream(ctx, req)
+		Message:    coze.NewTextChatMessage("What can you do?", nil),
+	})
 	if err != nil {
-		fmt.Printf("Error starting chats: %v\n", err)
+		fmt.Printf("Error starting chatflow: %v\n", err)
 		return
 	}
+	defer stream.Close()
 
-	defer resp.Close()
+	var conversationID string
 	for {
-		event, err := resp.Recv()
+		event, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
-			fmt.Println("Stream finished")
+			fmt.Println("\nStream finished")
 			break
 		}
 		if err != nil {
-			fmt.Println(err)
+			fmt.Printf("Stream error: %v\n", err)
 			break
 		}
-		if event.Event == coze.ChatEventConversationMessageDelta {
+		if event.Chat != nil && event.Chat.ConversationID != "" {
+			conversationID = event.Chat.ConversationID
+		}
+		if event.Event == coze.ChatEventConversationMessageDelta && event.Message != nil {
 			fmt.Print(event.Message.Content)
-		} else if event.Event == coze.ChatEventConversationChatCompleted {
-			fmt.Printf("\n")
-			fmt.Printf("Token usage:%d\n", event.Chat.Usage.TokenCount)
-		} else if event.Event == coze.ChatEventDone {
-			fmt.Printf("debug_url: %s\n", event.WorkflowDebug.DebugUrl)
+		}
+		if event.IsDone() {
+			break
 		}
 	}
 
-	fmt.Printf("done, log:%s\n", resp.Response().LogID())
+	if conversationID != "" {
+		cleared, err := cozeCli.Workflows.Chat.Clear(ctx, &coze.ClearChatContextReq{
+			ConversationID: conversationID,
+			WorkflowID:     workflowID,
+		})
+		if err == nil {
+			fmt.Printf("Cleared context, new section_id=%s\n", cleared.ID)
+		}
+	}
 }

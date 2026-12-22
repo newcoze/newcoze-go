@@ -12,83 +12,60 @@ import (
 	"github.com/coze-dev/coze-go"
 )
 
-// This examples describes how to use the workflow interface to stream chats.
 func main() {
-	// Get an access_token through personal access token or oauth.
 	token := os.Getenv("COZE_API_TOKEN")
+	workflowID := os.Getenv("COZE_WORKFLOW_ID")
 	authCli := coze.NewTokenAuth(token)
 
-	customClient := &http.Client{
-		Timeout: time.Minute * 20,
-	}
-
-	// Init the Coze client through the access_token.
 	cozeCli := coze.NewCozeAPI(authCli,
 		coze.WithBaseURL(os.Getenv("COZE_API_BASE")),
-		coze.WithHttpClient(customClient),
-		coze.WithLogLevel(coze.LogLevelDebug),
+		coze.WithHttpClient(&http.Client{Timeout: 20 * time.Minute}),
 	)
 
 	ctx := context.Background()
-	workflowID := os.Getenv("COZE_WORKFLOW_ID")
-
-	// if your workflow need input params, you can send them by map
-	data := map[string]interface{}{
-		"date": "param values",
-	}
-
-	req := &coze.RunWorkflowsReq{
+	stream, err := cozeCli.Workflows.Runs.Stream(ctx, &coze.RunWorkflowsReq{
 		WorkflowID: workflowID,
-		Parameters: data,
-	}
-
-	resp, err := cozeCli.Workflows.Runs.Stream(ctx, req)
+		Parameters: map[string]any{"query": "hello"},
+	})
 	if err != nil {
 		fmt.Println("Error starting stream:", err)
 		return
 	}
-
-	handleEvents(ctx, resp, cozeCli, workflowID)
+	handleEvents(ctx, stream, cozeCli, workflowID)
 }
 
-// The stream interface will return an iterator of WorkflowEvent. Developers should iterate
-// through this iterator to obtain WorkflowEvent and handle them separately according to
-// the type of WorkflowEvent.
-func handleEvents(ctx context.Context, resp coze.Stream[coze.WorkflowEvent], cozeCli coze.CozeAPI, workflowID string) {
-	defer resp.Close()
+func handleEvents(ctx context.Context, stream coze.Stream[coze.WorkflowEvent], cozeCli coze.CozeAPI, workflowID string) {
+	defer stream.Close()
 	for {
-		event, err := resp.Recv()
+		event, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
 			fmt.Println("Stream finished")
-			break
+			return
 		}
 		if err != nil {
-			fmt.Println("Error receiving event:", err)
-			break
+			fmt.Println("Stream error:", err)
+			return
 		}
-
 		switch event.Event {
 		case coze.WorkflowEventTypeMessage:
-			fmt.Println("Got message:", event.Message)
-		case coze.WorkflowEventTypeError:
-			fmt.Println("Got error:", event.Error)
-		case coze.WorkflowEventTypeDone:
-			fmt.Println("Got message:", event.Message)
+			fmt.Print(event.Message.Content)
 		case coze.WorkflowEventTypeInterrupt:
-			resumeReq := &coze.ResumeRunWorkflowsReq{
+			resumeStream, err := cozeCli.Workflows.Runs.StreamResume(ctx, &coze.ResumeRunWorkflowsReq{
 				WorkflowID:    workflowID,
 				EventID:       event.Interrupt.InterruptData.EventID,
-				ResumeData:    "your data",
+				ResumeData:    "continue",
 				InterruptType: event.Interrupt.InterruptData.Type,
-			}
-			newResp, err := cozeCli.Workflows.Runs.Resume(ctx, resumeReq)
+			})
 			if err != nil {
-				fmt.Println("Error resuming workflow:", err)
+				fmt.Println("Error resuming stream:", err)
 				return
 			}
-			fmt.Println("start resume workflow")
-			handleEvents(ctx, newResp, cozeCli, workflowID)
+			handleEvents(ctx, resumeStream, cozeCli, workflowID)
+		case coze.WorkflowEventTypeError:
+			fmt.Printf("Workflow error: code=%d msg=%s\n", event.Error.ErrorCode, event.Error.ErrorMessage)
+		case coze.WorkflowEventTypeDone:
+			fmt.Println("\nDone")
+			return
 		}
 	}
-	fmt.Printf("done, log:%s\n", resp.Response().LogID())
 }
