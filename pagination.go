@@ -1,4 +1,4 @@
-package coze
+package newcoze
 
 type BasePaged[T any] interface {
 	Response() HTTPResponse
@@ -14,15 +14,9 @@ type NumberPaged[T any] interface {
 	Total() int
 }
 
-type LastIDPaged[T any] interface {
-	BasePaged[T]
-	GetLastID() string
-}
-
 type pageRequest struct {
-	PageToken string `json:"page_token,omitempty"`
-	PageNum   int    `json:"page_num,omitempty"`
-	PageSize  int    `json:"page_size,omitempty"`
+	PageNum  int `json:"page_num,omitempty"`
+	PageSize int `json:"page_size,omitempty"`
 }
 
 type pageResponse[T any] struct {
@@ -30,8 +24,6 @@ type pageResponse[T any] struct {
 	HasMore  bool          `json:"has_more"`
 	Total    int           `json:"total"`
 	Data     []*T          `json:"data"`
-	LastID   string        `json:"last_id,omitempty"`
-	NextID   string        `json:"next_id,omitempty"`
 	LogID    string        `json:"log_id,omitempty"`
 }
 
@@ -126,64 +118,4 @@ func (p *implNumberPaged[T]) Next() bool {
 		return true
 	}
 	return false
-}
-
-// TokenPaged implementation
-type implLastIDPaged[T any] struct {
-	basePager[T]
-	pageToken *string
-}
-
-func NewLastIDPaged[T any](fetcher PageFetcher[T], pageSize int, nextID *string) (LastIDPaged[T], error) {
-	paginator := &implLastIDPaged[T]{
-		basePager: basePager[T]{
-			baseModel: baseModel{
-				httpResponse: newHTTPResponse(nil),
-			},
-			pageFetcher: fetcher,
-			pageSize:    pageSize,
-		}, pageToken: nextID,
-	}
-	if err := paginator.fetchNextPage(); err != nil {
-		return nil, err
-	}
-	return paginator, nil
-}
-
-func (p *implLastIDPaged[T]) fetchNextPage() error {
-	request := &pageRequest{PageToken: ptrValue(p.pageToken), PageSize: p.pageSize}
-	var err error
-	p.currentPage, err = p.pageFetcher(request)
-	if err != nil {
-		return err
-	}
-	p.currentIndex = 0
-	p.pageToken = &p.currentPage.NextID
-	p.httpResponse = p.currentPage.response
-	return nil
-}
-
-func (p *implLastIDPaged[T]) Next() bool {
-	if p.currentIndex < len(ptrValue(p.currentPage).Data) {
-		p.cur = p.currentPage.Data[p.currentIndex]
-		p.currentIndex++
-		return true
-	}
-	if p.currentPage.HasMore {
-		if err := p.fetchNextPage(); err != nil {
-			p.err = err
-			return false
-		}
-		if len(p.currentPage.Data) == 0 {
-			return false
-		}
-		p.cur = p.currentPage.Data[p.currentIndex]
-		p.currentIndex++
-		return true
-	}
-	return false
-}
-
-func (p *implLastIDPaged[T]) GetLastID() string {
-	return p.currentPage.LastID
 }

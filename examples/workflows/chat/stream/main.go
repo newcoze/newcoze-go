@@ -9,23 +9,22 @@ import (
 	"os"
 	"time"
 
-	"github.com/coze-dev/coze-go"
+	"github.com/newcoze/newcoze-go"
 )
 
 func main() {
-	token := os.Getenv("COZE_API_TOKEN")
-	workflowID := os.Getenv("COZE_WORKFLOW_ID")
-	authCli := coze.NewTokenAuth(token)
+	token := os.Getenv("NEWCOZE_API_TOKEN")
+	workflowID := os.Getenv("NEWCOZE_WORKFLOW_ID")
+	authCli := newcoze.NewTokenAuth(token)
 
-	cozeCli := coze.NewCozeAPI(authCli,
-		coze.WithBaseURL(os.Getenv("COZE_API_BASE")),
-		coze.WithHttpClient(&http.Client{Timeout: 5 * time.Minute}),
+	client := newcoze.NewAPI(authCli, os.Getenv("NEWCOZE_API_BASE"),
+		newcoze.WithHttpClient(&http.Client{Timeout: 5 * time.Minute}),
 	)
 
 	ctx := context.Background()
-	stream, err := cozeCli.Workflows.Chat.Stream(ctx, &coze.WorkflowsChatStreamReq{
+	stream, err := client.Workflows.Chat.Stream(ctx, &newcoze.WorkflowsChatStreamReq{
 		WorkflowID: workflowID,
-		Message:    coze.NewTextChatMessage("What can you do?", nil),
+		Message:    newcoze.NewTextChatMessage("What can you do?", nil),
 	})
 	if err != nil {
 		fmt.Printf("Error starting chatflow: %v\n", err)
@@ -47,7 +46,7 @@ func main() {
 		if event.Chat != nil && event.Chat.ConversationID != "" {
 			conversationID = event.Chat.ConversationID
 		}
-		if event.Event == coze.ChatEventConversationMessageDelta && event.Message != nil {
+		if event.Event == newcoze.ChatEventConversationMessageDelta && event.Message != nil {
 			fmt.Print(event.Message.Content)
 		}
 		if event.IsDone() {
@@ -56,7 +55,7 @@ func main() {
 	}
 
 	if conversationID != "" {
-		cleared, err := cozeCli.Workflows.Chat.Clear(ctx, &coze.ClearChatContextReq{
+		cleared, err := client.Workflows.Chat.Clear(ctx, &newcoze.ClearChatContextReq{
 			ConversationID: conversationID,
 			WorkflowID:     workflowID,
 		})

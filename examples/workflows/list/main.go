@@ -5,16 +5,16 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/coze-dev/coze-go"
+	"github.com/newcoze/newcoze-go"
 )
 
 func main() {
-	token := os.Getenv("COZE_API_TOKEN")
-	authCli := coze.NewTokenAuth(token)
-	client := coze.NewCozeAPI(authCli, coze.WithBaseURL(os.Getenv("COZE_API_BASE")))
+	token := os.Getenv("NEWCOZE_API_TOKEN")
+	authCli := newcoze.NewTokenAuth(token)
+	client := newcoze.NewAPI(authCli, os.Getenv("NEWCOZE_API_BASE"))
 
 	ctx := context.Background()
-	pager, err := client.Workflows.List(ctx, &coze.ListWorkflowReq{
+	pager, err := client.Workflows.List(ctx, &newcoze.ListWorkflowReq{
 		PageNum:  1,
 		PageSize: 20,
 	})

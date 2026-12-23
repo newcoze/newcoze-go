@@ -1,4 +1,4 @@
-package coze
+package newcoze
 
 import (
 	"context"
@@ -15,7 +15,6 @@ func TestWorkflowsListAndRetrieve(t *testing.T) {
 			assert.Equal(t, http.MethodGet, req.Method)
 			assert.Equal(t, "/v1/workflows", req.URL.Path)
 			assert.Equal(t, "chatflow", req.URL.Query().Get("workflow_mode"))
-			assert.Equal(t, "published_online", req.URL.Query().Get("publish_status"))
 			assert.Equal(t, "1", req.URL.Query().Get("page_num"))
 			assert.Equal(t, "20", req.URL.Query().Get("page_size"))
 			assert.Empty(t, req.URL.Query().Get("workspace_id"))
@@ -36,8 +35,7 @@ func TestWorkflowsListAndRetrieve(t *testing.T) {
 		})))
 
 		pager, err := wf.List(context.Background(), &ListWorkflowReq{
-			WorkflowMode:  ptr(WorkflowModeChatflow),
-			PublishStatus: ptr(PublishStatusPublishedOnline),
+			WorkflowMode: ptr(WorkflowModeChatflow),
 		})
 		require.NoError(t, err)
 		require.Len(t, pager.Items(), 1)

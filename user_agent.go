@@ -1,4 +1,4 @@
-package coze
+package newcoze
 
 import (
 	"encoding/json"
@@ -10,7 +10,7 @@ import (
 const version = "0.1.0"
 
 var (
-	userAgentSDK         = "cozego"
+	userAgentSDK         = "newcozego"
 	userAgentLang        = "go"
 	userAgentLangVersion = strings.TrimPrefix(runtime.Version(), "go")
 	userAgentOsName      = runtime.GOOS
@@ -20,7 +20,7 @@ var (
 )
 
 func init() {
-	clientUserAgent = getCozeClientUserAgent()
+	clientUserAgent = getNewcliententUserAgent()
 }
 
 type userAgentInfo struct {
@@ -31,7 +31,7 @@ type userAgentInfo struct {
 	OsVersion   string `json:"os_version"`
 }
 
-func getCozeClientUserAgent() string {
+func getNewcliententUserAgent() string {
 	data, _ := json.Marshal(userAgentInfo{
 		Version:     version,
 		Lang:        userAgentSDK,

@@ -1,4 +1,4 @@
-package coze
+package newcoze
 
 // Usage represents token consumption details.
 type Usage struct {
@@ -6,9 +6,6 @@ type Usage struct {
 	OutputCount int `json:"output_count"`
 	TokenCount  int `json:"token_count"`
 }
-
-// ChatUsage is an alias for Usage.
-type ChatUsage = Usage
 
 // InterruptData represents interruption details returned by workflow runs or streams.
 type InterruptData struct {
@@ -77,14 +74,10 @@ func (m MessageRole) String() string {
 type MessageType string
 
 const (
-	MessageTypeQuestion     MessageType = "question"
-	MessageTypeAnswer       MessageType = "answer"
-	MessageTypeFunctionCall MessageType = "function_call"
-	MessageTypeToolOutput   MessageType = "tool_output"
-	MessageTypeToolResponse MessageType = "tool_response"
-	MessageTypeFollowUp     MessageType = "follow_up"
-	MessageTypeVerbose      MessageType = "verbose"
-	MessageTypeUnknown      MessageType = ""
+	MessageTypeQuestion MessageType = "question"
+	MessageTypeAnswer   MessageType = "answer"
+	MessageTypeFollowUp MessageType = "follow_up"
+	MessageTypeUnknown  MessageType = ""
 )
 
 // MessageContentType represents the type of message content.
@@ -93,8 +86,6 @@ type MessageContentType string
 const (
 	MessageContentTypeText         MessageContentType = "text"
 	MessageContentTypeObjectString MessageContentType = "object_string"
-	MessageContentTypeCard         MessageContentType = "card"
-	MessageContentTypeAudio        MessageContentType = "audio"
 )
 
 // MessageObjectString represents a multimodal message item.
@@ -111,7 +102,6 @@ const (
 	MessageObjectStringTypeText  MessageObjectStringType = "text"
 	MessageObjectStringTypeFile  MessageObjectStringType = "file"
 	MessageObjectStringTypeImage MessageObjectStringType = "image"
-	MessageObjectStringTypeAudio MessageObjectStringType = "audio"
 )
 
 func NewTextMessageObject(text string) *MessageObjectString {
@@ -131,13 +121,6 @@ func NewImageMessageObjectByURL(fileURL string) *MessageObjectString {
 func NewFileMessageObjectByURL(fileURL string) *MessageObjectString {
 	return &MessageObjectString{
 		Type:    MessageObjectStringTypeFile,
-		FileURL: fileURL,
-	}
-}
-
-func NewAudioMessageObjectByURL(fileURL string) *MessageObjectString {
-	return &MessageObjectString{
-		Type:    MessageObjectStringTypeAudio,
 		FileURL: fileURL,
 	}
 }

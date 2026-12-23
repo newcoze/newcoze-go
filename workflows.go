@@ -1,4 +1,4 @@
-package coze
+package newcoze
 
 import (
 	"context"
@@ -61,10 +61,9 @@ func (r *workflows) Retrieve(ctx context.Context, req *RetrieveWorkflowReq) (*Re
 }
 
 type ListWorkflowReq struct {
-	WorkflowMode  *WorkflowMode  `query:"workflow_mode" json:"-"`
-	PublishStatus *PublishStatus `query:"publish_status" json:"-"`
-	PageNum       int            `query:"page_num" json:"-"`
-	PageSize      int            `query:"page_size" json:"-"`
+	WorkflowMode *WorkflowMode `query:"workflow_mode" json:"-"`
+	PageNum      int           `query:"page_num" json:"-"`
+	PageSize     int           `query:"page_size" json:"-"`
 }
 
 type RetrieveWorkflowReq struct {
@@ -80,23 +79,12 @@ const (
 	WorkflowModeChatflow WorkflowMode = "chatflow"
 )
 
-type PublishStatus string
-
-const (
-	PublishStatusALL              PublishStatus = "all"
-	PublishStatusPublishedOnline  PublishStatus = "published_online"
-	PublishStatusUnpublishedDraft PublishStatus = "unpublished_draft"
-)
-
 type WorkflowInfo struct {
 	WorkflowID    string       `json:"workflow_id"`
 	WorkflowName  string       `json:"workflow_name"`
 	WorkflowMode  WorkflowMode `json:"workflow_mode"`
 	Description   string       `json:"description"`
-	IconURL       string       `json:"icon_url"`
 	LatestVersion string       `json:"latest_version"`
-	CreatedAt     int64        `json:"created_at"`
-	UpdatedAt     int64        `json:"updated_at"`
 }
 
 type ParameterSchema struct {
@@ -143,10 +131,9 @@ type retrieveWorkflowResp struct {
 
 func (r ListWorkflowReq) toReq(request *pageRequest) *ListWorkflowReq {
 	return &ListWorkflowReq{
-		WorkflowMode:  r.WorkflowMode,
-		PublishStatus: r.PublishStatus,
-		PageNum:       request.PageNum,
-		PageSize:      request.PageSize,
+		WorkflowMode: r.WorkflowMode,
+		PageNum:      request.PageNum,
+		PageSize:     request.PageSize,
 	}
 }
 

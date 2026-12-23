@@ -1,4 +1,4 @@
-package coze
+package newcoze
 
 import (
 	"bytes"
@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -25,13 +23,11 @@ type HTTPClient interface {
 
 // RawRequestReq ...
 type RawRequestReq struct {
-	Method      string      // http request method, such as GET, POST
-	URL         string      // http request url
-	Body        interface{} // http request body, query, path and other parameter information
-	IsFile      bool        // send body data as a file
-	NoNeedToken bool
-	Headers     map[string]string
-	options     []CozeAPIOption
+	Method  string      // http request method, such as GET, POST
+	URL     string      // http request url
+	Body    interface{} // http request body, query, path and other parameter information
+	Headers map[string]string
+	options []Option
 }
 
 func (r *core) rawRequest(ctx context.Context, req *RawRequestReq, resp interface{}) (err error) {
@@ -39,7 +35,7 @@ func (r *core) rawRequest(ctx context.Context, req *RawRequestReq, resp interfac
 	rawHttpReq, err := r.parseRawHttpRequest(ctx, req)
 	if err != nil {
 		// 这里日志不需要区分 level, 输出 [error] 日志
-		r.Log(ctx, LogLevelError, "[coze] %s %s parse_req failed, err=%s", req.Method, req.URL, err)
+		r.Log(ctx, LogLevelError, "[newcoze] %s %s parse_req failed, err=%s", req.Method, req.URL, err)
 		setBaseRespInterface(resp, nil)
 		return err
 	}
@@ -47,9 +43,9 @@ func (r *core) rawRequest(ctx context.Context, req *RawRequestReq, resp interfac
 	// 2. request log
 	switch r.logLevel {
 	case LogLevelDebug:
-		r.Log(ctx, LogLevelDebug, "[coze] %s %s start, body=%s", rawHttpReq.Method, rawHttpReq.URL, rawHttpReq.RawBody)
+		r.Log(ctx, LogLevelDebug, "[newcoze] %s %s start, body=%s", rawHttpReq.Method, rawHttpReq.URL, rawHttpReq.RawBody)
 	case LogLevelInfo:
-		r.Log(ctx, LogLevelInfo, "[coze] %s %s start", rawHttpReq.Method, rawHttpReq.URL)
+		r.Log(ctx, LogLevelInfo, "[newcoze] %s %s start", rawHttpReq.Method, rawHttpReq.URL)
 	default:
 		// error 不需要 req 日志, 合并到 resp 一起
 	}
@@ -62,38 +58,32 @@ func (r *core) rawRequest(ctx context.Context, req *RawRequestReq, resp interfac
 		switch r.logLevel {
 		case LogLevelDebug:
 			// [debug]: 详细 error 日志
-			r.Log(ctx, LogLevelError, "[coze] %s %s failed, log_id=%s, status=%d, body=%s, err=%s", rawHttpReq.Method, rawHttpReq.URL, logID, statusCode, respContent, err)
+			r.Log(ctx, LogLevelError, "[newcoze] %s %s failed, log_id=%s, status=%d, body=%s, err=%s", rawHttpReq.Method, rawHttpReq.URL, logID, statusCode, respContent, err)
 		default:
 			// [其他]: 简单 error 日志
-			r.Log(ctx, LogLevelError, "[coze] %s %s failed, log_id=%s, status=%d, err=%s", rawHttpReq.Method, rawHttpReq.URL, logID, statusCode, err)
+			r.Log(ctx, LogLevelError, "[newcoze] %s %s failed, log_id=%s, status=%d, err=%s", rawHttpReq.Method, rawHttpReq.URL, logID, statusCode, err)
 		}
 		setBaseRespInterface(resp, nil)
 		return err
 	}
-	code, msg, authErr := getCodeMsg(resp, respContent)
+	code, msg := getCodeMsg(resp)
 
 	// 4. response log
-	if statusCode >= http.StatusBadRequest || code != 0 || (authErr != nil && authErr.ErrorCode != "") {
-		if authErr != nil && authErr.ErrorCode != "" {
-			r.Log(ctx, LogLevelError, "[coze] %s %s failed, log_id=%s, status=%d, error=%s, code=%s, msg=%s", rawHttpReq.Method, rawHttpReq.URL, logID, statusCode, authErr.Error, authErr.ErrorCode, authErr.ErrorMessage)
-		} else {
-			r.Log(ctx, LogLevelError, "[coze] %s %s failed, log_id=%s, status=%d, code=%d, msg=%s", rawHttpReq.Method, rawHttpReq.URL, logID, statusCode, code, msg)
-		}
+	if statusCode >= http.StatusBadRequest || code != 0 {
+		r.Log(ctx, LogLevelError, "[newcoze] %s %s failed, log_id=%s, status=%d, code=%d, msg=%s", rawHttpReq.Method, rawHttpReq.URL, logID, statusCode, code, msg)
 	} else {
 		switch r.logLevel {
 		case LogLevelDebug:
-			r.Log(ctx, LogLevelDebug, "[coze] %s %s success, log_id=%s, body=%s", rawHttpReq.Method, rawHttpReq.URL, logID, respContent)
+			r.Log(ctx, LogLevelDebug, "[newcoze] %s %s success, log_id=%s, body=%s", rawHttpReq.Method, rawHttpReq.URL, logID, respContent)
 		case LogLevelInfo:
-			r.Log(ctx, LogLevelInfo, "[coze] %s %s success, log_id=%s", rawHttpReq.Method, rawHttpReq.URL, logID)
+			r.Log(ctx, LogLevelInfo, "[newcoze] %s %s success, log_id=%s", rawHttpReq.Method, rawHttpReq.URL, logID)
 		default:
 			// error 不需要 resp 日志
 		}
 	}
 
 	// 5. response
-	if authErr != nil && authErr.ErrorCode != "" {
-		return NewAuthError(authErr, statusCode, logID)
-	} else if code != 0 {
+	if code != 0 {
 		return NewError(int(code), msg, logID)
 	}
 
@@ -103,6 +93,11 @@ func (r *core) rawRequest(ctx context.Context, req *RawRequestReq, resp interfac
 // 把可读的 RawRequestReq ，解析为 http 请求的参数 rawHttpRequestParam
 func (r *core) parseRawHttpRequest(ctx context.Context, req *RawRequestReq) (*rawHttpRequest, error) {
 	// 0 init
+	if r.baseURL == "" {
+		return nil, errors.New(
+			"base url is required, please set it when creating the client: newcoze.NewAPI(auth, baseURL)",
+		)
+	}
 	rawHttpReq := &rawHttpRequest{
 		Method:  strings.ToUpper(req.Method),
 		Headers: map[string]string{},
@@ -115,7 +110,7 @@ func (r *core) parseRawHttpRequest(ctx context.Context, req *RawRequestReq) (*ra
 	}
 
 	// 2 body
-	if err := rawHttpReq.parseRawRequestReqBody(req.Body, req.IsFile); err != nil {
+	if err := rawHttpReq.parseRawRequestReqBody(req.Body); err != nil {
 		return nil, err
 	}
 
@@ -144,14 +139,9 @@ func (r *core) doRequest(ctx context.Context, rawHttpReq *rawHttpRequest, realRe
 	}
 
 	contentType := resp.Header.Get("Content-Type")
-	_, media, _ := mime.ParseMediaType(resp.Header.Get("Content-Disposition"))
-	respFilename := ""
-	if media != nil {
-		respFilename = media["filename"]
-	}
 
 	switch {
-	case strings.Contains(contentType, "application/json") && respFilename == "":
+	case strings.Contains(contentType, "application/json"):
 		// json 返回
 		respContent, err := r.parseJsonResponse(resp, realResponse)
 		return resp, respContent, err
@@ -160,9 +150,7 @@ func (r *core) doRequest(ctx context.Context, rawHttpReq *rawHttpRequest, realRe
 		respContent, err := r.parseStreamResponse(resp, realResponse)
 		return resp, respContent, err
 	default:
-		respContent, err := r.parseFileResponse(resp, realResponse, respFilename)
-		// file 返回
-		return resp, respContent, err
+		return resp, "", fmt.Errorf("unexpected content type: %s", contentType)
 	}
 }
 
@@ -197,37 +185,10 @@ func (r *core) parseStreamResponse(resp *http.Response, realResponse any) (strin
 	return "<STREAM>", nil
 }
 
-func (r *core) parseFileResponse(resp *http.Response, realResponse any, respFilename string) (string, error) {
-	respContent := "<FILE>"
-
-	if realResponse != nil {
-		if resp.StatusCode == http.StatusOK {
-			isSpecResp := false
-			if setter, ok := realResponse.(readerSetter); ok {
-				isSpecResp = true
-				setter.SetReader(resp.Body)
-			}
-			if setter, ok := realResponse.(filenameSetter); ok {
-				isSpecResp = true
-				setter.SetFilename(respFilename)
-			}
-			if isSpecResp {
-				return respContent, nil
-			}
-		}
-
-		if resp.StatusCode >= http.StatusBadRequest {
-			return respContent, fmt.Errorf("request fail: %s", resp.Status)
-		}
-	}
-
-	return respContent, nil
-}
-
 func (r *rawHttpRequest) parseHeader(ctx context.Context, ins *core, req *RawRequestReq) error {
 	// agent
 	r.Headers["User-Agent"] = userAgent
-	r.Headers["X-Coze-Client-User-Agent"] = clientUserAgent
+	r.Headers["X-Newcoze-Client-User-Agent"] = clientUserAgent
 
 	// client-level default headers
 	for k, v := range ins.headers {
@@ -261,7 +222,7 @@ func (r *rawHttpRequest) parseHeader(ctx context.Context, ins *core, req *RawReq
 
 	// auth
 	switch {
-	case !req.NoNeedToken && ins.auth != nil:
+	case ins.auth != nil:
 		token, err := ins.auth.Token(ctx)
 		if err != nil {
 			return err
@@ -272,13 +233,9 @@ func (r *rawHttpRequest) parseHeader(ctx context.Context, ins *core, req *RawReq
 	return nil
 }
 
-func (r *rawHttpRequest) parseRawRequestReqBody(body interface{}, isFile bool) error {
-	var reader io.Reader
-	fileKey := ""
-	fileName := ""
+func (r *rawHttpRequest) parseRawRequestReqBody(body interface{}) error {
 	query := url.Values{}
 	isNeedBody := false
-	fileData := map[string]string{}
 
 	if err := rangeStruct(body, func(fieldVV reflect.Value, fieldVT reflect.StructField) error {
 		if path := fieldVT.Tag.Get("path"); path != "" {
@@ -300,22 +257,7 @@ func (r *rawHttpRequest) parseRawRequestReqBody(body interface{}, isFile bool) e
 				}
 			}
 		} else if j := fieldVT.Tag.Get("json"); j != "" {
-			if isFile {
-				if fieldVV.IsValid() && fieldVV.Kind() == reflect.Ptr {
-					fieldVV = fieldVV.Elem()
-				}
-				j = strings.TrimSuffix(j, ",omitempty")
-				if r, ok := fieldVV.Interface().(io.Reader); ok {
-					fileKey = j
-					reader = r
-				} else if j == "filename" {
-					fileName = reflectToString(fieldVV)
-				} else {
-					fileData[j] = reflectToString(fieldVV)
-				}
-			} else {
-				isNeedBody = true
-			}
+			isNeedBody = true
 		}
 		return nil
 	}); err != nil {
@@ -330,19 +272,6 @@ func (r *rawHttpRequest) parseRawRequestReqBody(body interface{}, isFile bool) e
 		r.Body = bytes.NewBuffer(bs)
 		r.RawBody = bs
 		r.Headers["Content-Type"] = "application/json; charset=utf-8"
-	}
-
-	if isFile {
-		if fileKey == "" {
-			fileKey = "file"
-		}
-		contentType, bod, err := newFileUploadRequest(fileData, fileKey, fileName, reader)
-		if err != nil {
-			return err
-		}
-		r.Headers["Content-Type"] = contentType
-		r.Body = bod
-		r.RawBody = []byte("<FILE>")
 	}
 
 	if len(query) > 0 {
@@ -361,53 +290,16 @@ type rawHttpRequest struct {
 	Timeout time.Duration
 }
 
-func newFileUploadRequest(params map[string]string, filekey, fileName string, reader io.Reader) (string, io.Reader, error) {
-	body := &bytes.Buffer{}
-	writer := multipart.NewWriter(body)
-	if reader != nil {
-		part, err := writer.CreateFormFile(filekey, fileName)
-		if err != nil {
-			return "", nil, err
-		}
-		if _, err = io.Copy(part, reader); err != nil {
-			return "", nil, err
-		}
-	}
-	for key, val := range params {
-		if err := writer.WriteField(key, val); err != nil {
-			return "", nil, err
-		}
-	}
-	if err := writer.Close(); err != nil {
-		return "", nil, err
-	}
-
-	return writer.FormDataContentType(), body, nil
-}
-
-type readerSetter interface {
-	SetReader(file io.ReadCloser)
-}
-
-type filenameSetter interface {
-	SetFilename(filename string)
-}
-
-func getCodeMsg(v interface{}, respContent string) (code int64, msg string, authErr *authErrorFormat) {
-	var authErrIns authErrorFormat
-	if _ = json.Unmarshal([]byte(respContent), &authErrIns); authErrIns.ErrorCode != "" {
-		return 0, "", &authErrIns
-	}
-
+func getCodeMsg(v interface{}) (code int64, msg string) {
 	if v == nil {
-		return 0, "", nil
+		return 0, ""
 	}
 	vv := reflect.ValueOf(v)
 	if vv.Kind() == reflect.Ptr {
 		vv = vv.Elem()
 	}
 	if vv.Kind() != reflect.Struct {
-		return 0, "", nil
+		return 0, ""
 	}
 	codeField := vv.FieldByName("Code")
 	if codeField.IsValid() {

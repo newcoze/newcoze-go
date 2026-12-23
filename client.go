@@ -1,11 +1,12 @@
-package coze
+package newcoze
 
 import (
 	"net/http"
+	"strings"
 	"time"
 )
 
-type CozeAPI struct {
+type API struct {
 	Workflows *workflows
 	Datasets  *datasets
 	baseURL   string
@@ -21,51 +22,48 @@ type clientOption struct {
 	headers     http.Header
 }
 
-type CozeAPIOption func(*clientOption)
-
-// WithBaseURL sets the base URL for the API.
-func WithBaseURL(baseURL string) CozeAPIOption {
-	return func(opt *clientOption) {
-		opt.baseURL = baseURL
-	}
-}
+type Option func(*clientOption)
 
 // WithHttpClient sets a custom HTTP client.
-func WithHttpClient(client HTTPClient) CozeAPIOption {
+func WithHttpClient(client HTTPClient) Option {
 	return func(opt *clientOption) {
 		opt.client = client
 	}
 }
 
 // WithLogLevel sets the logging level.
-func WithLogLevel(level LogLevel) CozeAPIOption {
+func WithLogLevel(level LogLevel) Option {
 	return func(opt *clientOption) {
 		opt.logLevel = level
 	}
 }
 
-func WithLogger(logger Logger) CozeAPIOption {
+func WithLogger(logger Logger) Option {
 	return func(opt *clientOption) {
 		opt.logger = logger
 		setLogger(logger)
 	}
 }
 
-func WithEnableLogID(enableLogID bool) CozeAPIOption {
+func WithEnableLogID(enableLogID bool) Option {
 	return func(opt *clientOption) {
 		opt.enableLogID = enableLogID
 	}
 }
 
-func WithHeaders(headers http.Header) CozeAPIOption {
+func WithHeaders(headers http.Header) Option {
 	return func(opt *clientOption) {
 		opt.headers = headers
 	}
 }
 
-func NewCozeAPI(auth Auth, opts ...CozeAPIOption) CozeAPI {
+// NewAPI creates a client for the Newcoze OpenAPI.
+//
+// baseURL is required: the SDK does not embed any endpoint, so the caller has to
+// point the client at its own Newcoze deployment (for example "https://your-newcoze-host").
+func NewAPI(auth Auth, baseURL string, opts ...Option) API {
 	opt := &clientOption{
-		baseURL:  ComBaseURL,
+		baseURL:  strings.TrimRight(baseURL, "/"),
 		client:   nil,
 		logLevel: LogLevelInfo,
 		auth:     auth,
@@ -82,7 +80,7 @@ func NewCozeAPI(auth Auth, opts ...CozeAPIOption) CozeAPI {
 	c := newCore(opt)
 	setLevel(opt.logLevel)
 
-	return CozeAPI{
+	return API{
 		Workflows: newWorkflows(c),
 		Datasets:  newDatasets(c),
 		baseURL:   opt.baseURL,

@@ -1,9 +1,4 @@
-package coze
-
-const (
-	ComBaseURL = "https://api.coze.com"
-	CnBaseURL  = "https://api.coze.cn"
-)
+package newcoze
 
 const (
 	httpLogIDKey    = "X-Tt-Logid"

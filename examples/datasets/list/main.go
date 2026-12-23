@@ -5,16 +5,16 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/coze-dev/coze-go"
+	"github.com/newcoze/newcoze-go"
 )
 
 func main() {
-	token := os.Getenv("COZE_API_TOKEN")
-	authCli := coze.NewTokenAuth(token)
-	client := coze.NewCozeAPI(authCli, coze.WithBaseURL(os.Getenv("COZE_API_BASE")))
+	token := os.Getenv("NEWCOZE_API_TOKEN")
+	authCli := newcoze.NewTokenAuth(token)
+	client := newcoze.NewAPI(authCli, os.Getenv("NEWCOZE_API_BASE"))
 
 	ctx := context.Background()
-	pager, err := client.Datasets.List(ctx, &coze.ListDatasetsReq{
+	pager, err := client.Datasets.List(ctx, &newcoze.ListDatasetsReq{
 		PageNum:  1,
 		PageSize: 20,
 	})
@@ -35,10 +35,10 @@ func main() {
 	}
 
 	if len(ids) > 0 {
-		ret, err := client.Datasets.Retrieve(ctx, &coze.RetrieveDatasetsReq{
+		ret, err := client.Datasets.Retrieve(ctx, &newcoze.RetrieveDatasetsReq{
 			DatasetIDs: ids[:1],
 			Query:      "quick start",
-			SearchType: coze.SearchTypeHybrid,
+			SearchType: newcoze.SearchTypeHybrid,
 		})
 		if err != nil {
 			fmt.Printf("Error retrieving dataset: %v\n", err)

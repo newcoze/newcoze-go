@@ -1,4 +1,4 @@
-package coze
+package newcoze
 
 import (
 	"bytes"
@@ -42,7 +42,7 @@ func newHTTPClientWithTransport(fn func(req *http.Request) (*http.Response, erro
 
 func newCoreWithTransport(transport http.RoundTripper) *core {
 	return newCore(&clientOption{
-		baseURL:     CnBaseURL,
+		baseURL:     "https://api.newcoze.test",
 		client:      &http.Client{Transport: transport},
 		logLevel:    LogLevelDebug,
 		logger:      newStdLogger(),

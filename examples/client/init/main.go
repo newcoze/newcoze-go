@@ -6,25 +6,23 @@ import (
 	"os"
 	"time"
 
-	"github.com/coze-dev/coze-go"
+	"github.com/newcoze/newcoze-go"
 )
 
-// This examples demonstrates how to initialize the Coze client with different configurations.
+// This examples demonstrates how to initialize the Newcoze client with different configurations.
 func main() {
-	// Get an access_token through personal access token or oauth.
-	token := os.Getenv("COZE_API_TOKEN")
-	authCli := coze.NewTokenAuth(token)
+	// Get the space api key.
+	token := os.Getenv("NEWCOZE_API_TOKEN")
+	authCli := newcoze.NewTokenAuth(token)
 
-	// 1. Initialize with default configuration
-	cozeCli1 := coze.NewCozeAPI(authCli)
-	fmt.Println("client 1:", cozeCli1)
+	// The SDK does not embed any endpoint: the base url is required.
+	apiBase := os.Getenv("NEWCOZE_API_BASE")
 
-	// 2. Initialize with custom base URL
-	cozeAPIBase := os.Getenv("COZE_API_BASE")
-	cozeCli2 := coze.NewCozeAPI(authCli, coze.WithBaseURL(cozeAPIBase))
-	fmt.Println("client 2:", cozeCli2)
+	// 1. Initialize with the minimal configuration
+	client1 := newcoze.NewAPI(authCli, apiBase)
+	fmt.Println("client 1:", client1)
 
-	// 3. Initialize with custom HTTP client
+	// 2. Initialize with custom HTTP client
 	customClient := &http.Client{
 		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
@@ -33,9 +31,8 @@ func main() {
 			IdleConnTimeout:     90 * time.Second,
 		},
 	}
-	cozeCli3 := coze.NewCozeAPI(authCli,
-		coze.WithBaseURL(cozeAPIBase),
-		coze.WithHttpClient(customClient),
+	client2 := newcoze.NewAPI(authCli, apiBase,
+		newcoze.WithHttpClient(customClient),
 	)
-	fmt.Println("client 3:", cozeCli3)
+	fmt.Println("client 2:", client2)
 }

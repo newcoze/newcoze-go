@@ -5,18 +5,18 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/coze-dev/coze-go"
+	"github.com/newcoze/newcoze-go"
 )
 
 func main() {
-	token := os.Getenv("COZE_API_TOKEN")
-	authCli := coze.NewTokenAuth(token)
-	cozeCli := coze.NewCozeAPI(authCli, coze.WithBaseURL(os.Getenv("COZE_API_BASE")))
+	token := os.Getenv("NEWCOZE_API_TOKEN")
+	authCli := newcoze.NewTokenAuth(token)
+	client := newcoze.NewAPI(authCli, os.Getenv("NEWCOZE_API_BASE"))
 
 	ctx := context.Background()
-	workflowID := os.Getenv("COZE_WORKFLOW_ID")
+	workflowID := os.Getenv("NEWCOZE_WORKFLOW_ID")
 
-	wfResp, err := cozeCli.Workflows.Runs.Create(ctx, &coze.RunWorkflowsReq{
+	wfResp, err := client.Workflows.Runs.Create(ctx, &newcoze.RunWorkflowsReq{
 		WorkflowID: workflowID,
 	})
 	if err != nil {

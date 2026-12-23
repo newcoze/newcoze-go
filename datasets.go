@@ -1,4 +1,4 @@
-package coze
+package newcoze
 
 import (
 	"context"
@@ -93,8 +93,6 @@ type Dataset struct {
 	Status      DatasetStatus     `json:"status"`
 	DocCount    int               `json:"doc_count"`
 	SliceCount  int               `json:"slice_count"`
-	CreatedAt   int64             `json:"created_at"`
-	UpdatedAt   int64             `json:"updated_at"`
 }
 
 type ListDatasetsReq struct {
@@ -117,7 +115,6 @@ type RetrieveDatasetsReq struct {
 	TopK         *int       `json:"top_k,omitempty"`
 	MinScore     *float64   `json:"min_score,omitempty"`
 	EnableRerank bool       `json:"enable_rerank,omitempty"`
-	DocumentIDs  []string   `json:"document_ids,omitempty"`
 }
 
 type RetrievedChunk struct {

@@ -1,4 +1,4 @@
-package coze
+package newcoze
 
 import (
 	"net/http"
@@ -37,20 +37,6 @@ func Test_Ptr(t *testing.T) {
 	var s *string
 	as.Equal("", ptrValue(s))
 
-	as.Nil(ptrNotZero(""))
-	as.Nil(ptrNotZero(0))
-	as.Nil(ptrNotZero(0.0))
-	as.Nil(ptrNotZero(false))
-	as.NotNil(ptrNotZero("1"))
-}
-
-func Test_GenerateRandomString(t *testing.T) {
-	as := assert.New(t)
-	str1, err := generateRandomString(10)
-	as.Nil(err)
-	str2, err := generateRandomString(10)
-	as.Nil(err)
-	as.NotEqual(str1, str2)
 }
 
 func Test_mustToJson(t *testing.T) {

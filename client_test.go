@@ -1,4 +1,4 @@
-package coze
+package newcoze
 
 import (
 	"context"
@@ -17,13 +17,13 @@ func (m *mockAuth) Token(ctx context.Context) (string, error) {
 	return m.token, m.err
 }
 
-func TestNewCozeAPI(t *testing.T) {
+func TestNewAPI(t *testing.T) {
 	as := assert.New(t)
-	t.Run("default initialization", func(t *testing.T) {
+	t.Run("base url is required", func(t *testing.T) {
 		auth := &mockAuth{token: "ncz_test_token"}
-		api := NewCozeAPI(auth)
+		api := NewAPI(auth, "")
 
-		as.Equal(ComBaseURL, api.baseURL)
+		as.Equal("", api.baseURL)
 		as.NotNil(api.Workflows)
 		as.NotNil(api.Workflows.Runs)
 		as.NotNil(api.Workflows.Runs.Histories)
@@ -37,8 +37,7 @@ func TestNewCozeAPI(t *testing.T) {
 		customClient := &http.Client{Timeout: 30}
 		customLogger := &mockLogger{}
 
-		api := NewCozeAPI(auth,
-			WithBaseURL(customURL),
+		api := NewAPI(auth, customURL,
 			WithHttpClient(customClient),
 			WithLogLevel(LogLevelDebug),
 			WithLogger(customLogger),
@@ -48,6 +47,12 @@ func TestNewCozeAPI(t *testing.T) {
 		as.Equal(customURL, api.baseURL)
 		as.NotNil(api.Workflows)
 		as.NotNil(api.Datasets)
+	})
+
+	t.Run("trailing slash is trimmed", func(t *testing.T) {
+		auth := &mockAuth{token: "ncz_test_token"}
+		api := NewAPI(auth, "https://custom.newcoze.local/")
+		as.Equal("https://custom.newcoze.local", api.baseURL)
 	})
 }
 

@@ -9,21 +9,20 @@ import (
 	"os"
 	"time"
 
-	"github.com/coze-dev/coze-go"
+	"github.com/newcoze/newcoze-go"
 )
 
 func main() {
-	token := os.Getenv("COZE_API_TOKEN")
-	workflowID := os.Getenv("COZE_WORKFLOW_ID")
-	authCli := coze.NewTokenAuth(token)
+	token := os.Getenv("NEWCOZE_API_TOKEN")
+	workflowID := os.Getenv("NEWCOZE_WORKFLOW_ID")
+	authCli := newcoze.NewTokenAuth(token)
 
-	cozeCli := coze.NewCozeAPI(authCli,
-		coze.WithBaseURL(os.Getenv("COZE_API_BASE")),
-		coze.WithHttpClient(&http.Client{Timeout: 20 * time.Minute}),
+	client := newcoze.NewAPI(authCli, os.Getenv("NEWCOZE_API_BASE"),
+		newcoze.WithHttpClient(&http.Client{Timeout: 20 * time.Minute}),
 	)
 
 	ctx := context.Background()
-	stream, err := cozeCli.Workflows.Runs.Stream(ctx, &coze.RunWorkflowsReq{
+	stream, err := client.Workflows.Runs.Stream(ctx, &newcoze.RunWorkflowsReq{
 		WorkflowID: workflowID,
 		Parameters: map[string]any{"query": "hello"},
 	})
@@ -31,10 +30,10 @@ func main() {
 		fmt.Println("Error starting stream:", err)
 		return
 	}
-	handleEvents(ctx, stream, cozeCli, workflowID)
+	handleEvents(ctx, stream, client, workflowID)
 }
 
-func handleEvents(ctx context.Context, stream coze.Stream[coze.WorkflowEvent], cozeCli coze.CozeAPI, workflowID string) {
+func handleEvents(ctx context.Context, stream newcoze.Stream[newcoze.WorkflowEvent], client newcoze.API, workflowID string) {
 	defer stream.Close()
 	for {
 		event, err := stream.Recv()
@@ -47,10 +46,10 @@ func handleEvents(ctx context.Context, stream coze.Stream[coze.WorkflowEvent], c
 			return
 		}
 		switch event.Event {
-		case coze.WorkflowEventTypeMessage:
+		case newcoze.WorkflowEventTypeMessage:
 			fmt.Print(event.Message.Content)
-		case coze.WorkflowEventTypeInterrupt:
-			resumeStream, err := cozeCli.Workflows.Runs.StreamResume(ctx, &coze.ResumeRunWorkflowsReq{
+		case newcoze.WorkflowEventTypeInterrupt:
+			resumeStream, err := client.Workflows.Runs.StreamResume(ctx, &newcoze.ResumeRunWorkflowsReq{
 				WorkflowID:    workflowID,
 				EventID:       event.Interrupt.InterruptData.EventID,
 				ResumeData:    "continue",
@@ -60,10 +59,10 @@ func handleEvents(ctx context.Context, stream coze.Stream[coze.WorkflowEvent], c
 				fmt.Println("Error resuming stream:", err)
 				return
 			}
-			handleEvents(ctx, resumeStream, cozeCli, workflowID)
-		case coze.WorkflowEventTypeError:
+			handleEvents(ctx, resumeStream, client, workflowID)
+		case newcoze.WorkflowEventTypeError:
 			fmt.Printf("Workflow error: code=%d msg=%s\n", event.Error.ErrorCode, event.Error.ErrorMessage)
-		case coze.WorkflowEventTypeDone:
+		case newcoze.WorkflowEventTypeDone:
 			fmt.Println("\nDone")
 			return
 		}
