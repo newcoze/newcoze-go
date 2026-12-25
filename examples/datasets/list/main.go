@@ -35,8 +35,14 @@ func main() {
 	}
 
 	if len(ids) > 0 {
+		vers, err := client.Datasets.ListVersions(ctx, &newcoze.ListDatasetVersionsReq{DatasetID: ids[0]})
+		if err != nil {
+			fmt.Printf("Error listing dataset versions: %v\n", err)
+			return
+		}
+		fmt.Printf("Active versions: %d\n", len(vers.Versions))
 		ret, err := client.Datasets.Retrieve(ctx, &newcoze.RetrieveDatasetsReq{
-			DatasetIDs: ids[:1],
+			Datasets:   []*newcoze.DatasetRef{{DatasetID: ids[0], Version: "latest"}},
 			Query:      "quick start",
 			SearchType: newcoze.SearchTypeHybrid,
 		})
