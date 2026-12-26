@@ -39,7 +39,7 @@ client := newcoze.NewAPI(auth, os.Getenv("NEWCOZE_API_BASE"))
 | `POST /v1/workflows/chat` | `client.Workflows.Chat.Stream` |
 | `POST /v1/workflows/chat/clear` | `client.Workflows.Chat.Clear` |
 | `GET /v1/datasets` | `client.Datasets.List` |
-| `POST /v1/datasets/retrieve` | `client.Datasets.Retrieve` |
+| `POST /v1/datasets/retrieval` | `client.Datasets.Retrieve` |
 
 ## Client Options
 
@@ -74,7 +74,7 @@ Runnable examples live under [`examples/`](./examples):
 | `examples/workflows/runs/async_run` | `POST /v1/workflows/run` + run history |
 | `examples/workflows/runs/stream` | `POST /v1/workflows/stream_run` |
 | `examples/workflows/chat/stream` | `POST /v1/workflows/chat` |
-| `examples/datasets/list` | `GET /v1/datasets` + `POST /v1/datasets/retrieve` |
+| `examples/datasets/list` | `GET /v1/datasets` + `POST /v1/datasets/retrieval` |
 | `examples/client/init` | client construction options |
 | `examples/client/log` | logging setup |
 | `examples/client/error` | error handling |

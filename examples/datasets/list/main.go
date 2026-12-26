@@ -42,16 +42,17 @@ func main() {
 		}
 		fmt.Printf("Active versions: %d\n", len(vers.Versions))
 		ret, err := client.Datasets.Retrieve(ctx, &newcoze.RetrieveDatasetsReq{
-			Datasets:   []*newcoze.DatasetRef{{DatasetID: ids[0], Version: "latest"}},
-			Query:      "quick start",
-			SearchType: newcoze.SearchTypeHybrid,
+			KnowledgeID: ids[0],
+			Version:     "latest",
+			Query:       "quick start",
+			SearchType:  newcoze.SearchTypeHybrid,
 		})
 		if err != nil {
 			fmt.Printf("Error retrieving dataset: %v\n", err)
 			return
 		}
-		for _, chunk := range ret.Chunks {
-			fmt.Printf("Chunk: score=%.3f doc=%s content=%s\n", chunk.Score, chunk.DocumentName, chunk.Content)
+		for _, rec := range ret.Records {
+			fmt.Printf("Record: score=%.3f title=%s content=%s\n", rec.Score, rec.Title, rec.Content)
 		}
 	}
 }

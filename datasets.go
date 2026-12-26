@@ -46,34 +46,29 @@ func (r *datasets) List(ctx context.Context, req *ListDatasetsReq) (NumberPaged[
 		}, req.PageSize, req.PageNum)
 }
 
-// Retrieve performs RAG retrieval across one or more knowledge datasets (POST /v1/datasets/retrieve).
+// Retrieve performs Dify-compatible RAG retrieval with Newcoze release version pinning (POST /v1/datasets/retrieval).
 func (r *datasets) Retrieve(ctx context.Context, req *RetrieveDatasetsReq) (*RetrieveDatasetsResp, error) {
-	if req == nil || len(req.Datasets) == 0 {
-		return nil, errors.New("newcoze: RetrieveDatasetsReq.datasets is required (dataset_ids is removed)")
+	if req == nil || strings.TrimSpace(req.KnowledgeID) == "" {
+		return nil, errors.New("newcoze: RetrieveDatasetsReq.knowledge_id is required")
 	}
-	for _, d := range req.Datasets {
-		if d == nil || strings.TrimSpace(d.DatasetID) == "" {
-			return nil, errors.New("newcoze: each datasets[] item must have non-empty dataset_id")
-		}
-		if d.Version == "draft" {
-			return nil, errors.New("newcoze: version 'draft' is not allowed in OpenAPI retrieve")
-		}
+	if strings.TrimSpace(req.Query) == "" {
+		return nil, errors.New("newcoze: RetrieveDatasetsReq.query is required")
+	}
+	if strings.TrimSpace(req.Version) == "draft" {
+		return nil, errors.New("newcoze: version 'draft' is not allowed in OpenAPI retrieval")
 	}
 	request := &RawRequestReq{
 		Method: http.MethodPost,
-		URL:    "/v1/datasets/retrieve",
+		URL:    "/v1/datasets/retrieval",
 		Body:   req,
 	}
-	response := new(retrieveDatasetsResp)
+	response := new(RetrieveDatasetsResp)
 	err := r.client.rawRequest(ctx, request, response)
 	if err != nil {
 		return nil, err
 	}
-	if response.Data == nil {
-		response.Data = &RetrieveDatasetsResp{}
-	}
-	response.Data.setHTTPResponse(response.HTTPResponse)
-	return response.Data, nil
+	response.setHTTPResponse(response.HTTPResponse)
+	return response, nil
 }
 
 // ListVersions lists active released versions of a dataset (GET /v1/datasets/:dataset_id/versions).
@@ -116,6 +111,7 @@ type Dataset struct {
 	Name            string `json:"name"`
 	Description     string `json:"description"`
 	IconURI         string `json:"icon_uri"`
+	SourceType      int    `json:"source_type"`
 	LatestVersion   string `json:"latest_version"`
 	LatestReleaseID string `json:"latest_release_id"`
 	DocCount        int    `json:"doc_count"`
@@ -134,45 +130,35 @@ type ListDatasetsResp struct {
 	DatasetList []*Dataset `json:"dataset_list"`
 }
 
-type DatasetRef struct {
-	DatasetID string `json:"dataset_id"`
-	Version   string `json:"version,omitempty"` // "latest" 或 "vX.Y.Z"；空按 "latest" 处理，绝不传 "draft"
+type RetrievalSetting struct {
+	TopK           *int     `json:"top_k,omitempty"`
+	ScoreThreshold *float64 `json:"score_threshold,omitempty"`
 }
 
 type RetrieveDatasetsReq struct {
-	Datasets     []*DatasetRef `json:"datasets"`
-	Query        string        `json:"query"`
-	SearchType   SearchType    `json:"search_type,omitempty"`
-	TopK         *int          `json:"top_k,omitempty"`
-	MinScore     *float64      `json:"min_score,omitempty"`
-	EnableRerank bool          `json:"enable_rerank,omitempty"`
+	KnowledgeID      string            `json:"knowledge_id"`
+	Version          string            `json:"version,omitempty"` // "latest", "vX.Y.Z", or "external"
+	Query            string            `json:"query"`
+	RetrievalSetting *RetrievalSetting `json:"retrieval_setting,omitempty"`
+	SearchType       SearchType        `json:"search_type,omitempty"`
+	EnableRerank     bool              `json:"enable_rerank,omitempty"`
 }
 
-type RetrievedChunk struct {
-	SliceID        string            `json:"slice_id"`
-	DocumentID     string            `json:"document_id"`
-	DocumentName   string            `json:"document_name"`
-	DatasetID      string            `json:"dataset_id"`
-	Content        string            `json:"content"`
-	ContextContent string            `json:"context_content"`
-	Score          float64           `json:"score"`
-	Version        string            `json:"version"`
-	ReleaseID      string            `json:"release_id"`
-	ManifestHash   string            `json:"manifest_hash"`
-	Extra          map[string]string `json:"extra,omitempty"`
-}
-
-type ResolvedDataset struct {
-	DatasetID    string `json:"dataset_id"`
-	Version      string `json:"version"`
-	ReleaseID    string `json:"release_id"`
-	ManifestHash string `json:"manifest_hash"`
+type RetrievedRecord struct {
+	Content  string         `json:"content"`
+	Score    float64        `json:"score"`
+	Title    string         `json:"title"`
+	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
 type RetrieveDatasetsResp struct {
+	baseResponse
 	baseModel
-	Chunks   []*RetrievedChunk  `json:"chunks"`
-	Resolved []*ResolvedDataset `json:"resolved"`
+	Records      []*RetrievedRecord `json:"records"`
+	KnowledgeID  string             `json:"knowledge_id"`
+	Version      string             `json:"version"`
+	ReleaseID    string             `json:"release_id,omitempty"`
+	ManifestHash string             `json:"manifest_hash,omitempty"`
 }
 
 type DatasetVersion struct {
@@ -200,11 +186,6 @@ type ListDatasetVersionsResp struct {
 type listDatasetsResp struct {
 	baseResponse
 	Data *ListDatasetsResp `json:"data"`
-}
-
-type retrieveDatasetsResp struct {
-	baseResponse
-	Data *RetrieveDatasetsResp `json:"data"`
 }
 
 type listDatasetVersionsResp struct {
