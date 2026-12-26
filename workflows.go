@@ -114,7 +114,6 @@ type RetrieveWorkflowResp struct {
 	WorkflowDetail *WorkflowInfo         `json:"workflow_detail"`
 	Input          *WorkflowInputSchema  `json:"input,omitempty"`
 	Output         *WorkflowOutputSchema `json:"output,omitempty"`
-	ChatFlowRole   map[string]any        `json:"chat_flow_role,omitempty"`
 }
 
 type ListWorkflowResp struct {
