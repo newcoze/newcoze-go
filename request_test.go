@@ -2,6 +2,7 @@ package newcoze
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type mockTransport struct {
@@ -29,9 +31,12 @@ func mockResponse(statusCode int, body any) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	h := http.Header{}
+	h.Set("Content-Type", "application/json")
+	h.Set(httpLogIDKey, "test-logid")
 	return &http.Response{
 		StatusCode: statusCode,
-		Header:     http.Header{"Content-Type": []string{"application/json"}, httpLogIDKey: []string{"test-logid"}},
+		Header:     h,
 		Body:       io.NopCloser(bytes.NewReader(b)),
 	}, nil
 }
@@ -84,4 +89,27 @@ func TestNewClient(t *testing.T) {
 		_, ok := core.client.(*http.Client)
 		as.True(ok)
 	})
+}
+
+func TestRawRequestHTTPStatusErrorAndLogIDHeader(t *testing.T) {
+	c := newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+		assert.Equal(t, "ctx-log-id", req.Header.Get("X-Log-ID"))
+		h := http.Header{}
+		h.Set("Content-Type", "application/json")
+		h.Set("X-Log-ID", "resp-log-id")
+		return &http.Response{
+			StatusCode: http.StatusBadGateway,
+			Header:     h,
+			Body:       io.NopCloser(bytes.NewReader([]byte(`{"error":"bad gateway"}`))),
+		}, nil
+	}))
+
+	ctx := context.WithValue(context.Background(), ctxLogIDKey, "ctx-log-id")
+	resp := &TestResponse{}
+	err := c.rawRequest(ctx, &RawRequestReq{Method: http.MethodGet, URL: "/v1/test"}, resp)
+	require.Error(t, err)
+	apiErr, ok := AsError(err)
+	require.True(t, ok)
+	assert.Equal(t, http.StatusBadGateway, apiErr.Code)
+	assert.Equal(t, "resp-log-id", apiErr.LogID)
 }

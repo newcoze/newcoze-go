@@ -9,8 +9,8 @@ import (
 )
 
 func TestTokenAuth(t *testing.T) {
-	auth := NewTokenAuth("ncz_test_space_key")
+	auth := NewTokenAuth("sk-test_space_key")
 	token, err := auth.Token(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, "ncz_test_space_key", token)
+	assert.Equal(t, "sk-test_space_key", token)
 }

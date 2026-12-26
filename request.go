@@ -86,6 +86,13 @@ func (r *core) rawRequest(ctx context.Context, req *RawRequestReq, resp interfac
 	if code != 0 {
 		return NewError(int(code), msg, logID)
 	}
+	if statusCode >= http.StatusBadRequest {
+		errMsg := msg
+		if errMsg == "" {
+			errMsg = http.StatusText(statusCode)
+		}
+		return NewError(statusCode, errMsg, logID)
+	}
 
 	return nil
 }
@@ -364,6 +371,9 @@ func getStringFromContext(ctx context.Context, key string) (string, bool) {
 }
 
 func rangeStruct(v interface{}, f func(fieldVV reflect.Value, fieldVT reflect.StructField) error) error {
+	if v == nil {
+		return nil
+	}
 	vv := reflect.ValueOf(v)
 	vt := reflect.TypeOf(v)
 	if vt.Kind() == reflect.Ptr {

@@ -32,14 +32,19 @@ func (r *datasets) List(ctx context.Context, req *ListDatasetsReq) (NumberPaged[
 			}
 			var items []*Dataset
 			var total int
+			var hasMore bool
 			if response.Data != nil {
 				items = response.Data.DatasetList
 				total = response.Data.TotalCount
+				hasMore = response.Data.HasMore
+			}
+			if !hasMore && total > 0 {
+				hasMore = request.PageNum*request.PageSize < total
 			}
 			return &pageResponse[Dataset]{
 				response: response.HTTPResponse,
 				Total:    total,
-				HasMore:  len(items) >= request.PageSize,
+				HasMore:  hasMore,
 				Data:     items,
 				LogID:    response.HTTPResponse.LogID(),
 			}, nil
@@ -110,7 +115,6 @@ type Dataset struct {
 	DatasetID       string `json:"dataset_id"`
 	Name            string `json:"name"`
 	Description     string `json:"description"`
-	IconURI         string `json:"icon_uri"`
 	SourceType      int    `json:"source_type"`
 	LatestVersion   string `json:"latest_version"`
 	LatestReleaseID string `json:"latest_release_id"`
@@ -127,6 +131,7 @@ type ListDatasetsReq struct {
 type ListDatasetsResp struct {
 	baseModel
 	TotalCount  int        `json:"total_count"`
+	HasMore     bool       `json:"has_more"`
 	DatasetList []*Dataset `json:"dataset_list"`
 }
 
@@ -181,6 +186,7 @@ type ListDatasetVersionsResp struct {
 	baseModel
 	Versions   []*DatasetVersion `json:"versions"`
 	TotalCount int               `json:"total_count"`
+	HasMore    bool              `json:"has_more"`
 }
 
 type listDatasetsResp struct {

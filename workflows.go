@@ -29,12 +29,15 @@ func (r *workflows) List(ctx context.Context, req *ListWorkflowReq) (NumberPaged
 			}
 			var items []*WorkflowInfo
 			var hasMore bool
+			var total int
 			if resp.Data != nil {
 				items = resp.Data.Items
 				hasMore = resp.Data.HasMore
+				total = resp.Data.TotalCount
 			}
 			return &pageResponse[WorkflowInfo]{
 				response: resp.HTTPResponse,
+				Total:    total,
 				HasMore:  hasMore,
 				Data:     items,
 				LogID:    resp.HTTPResponse.LogID(),
@@ -115,8 +118,9 @@ type RetrieveWorkflowResp struct {
 }
 
 type ListWorkflowResp struct {
-	HasMore bool            `json:"has_more"`
-	Items   []*WorkflowInfo `json:"items"`
+	HasMore    bool            `json:"has_more"`
+	TotalCount int             `json:"total_count"`
+	Items      []*WorkflowInfo `json:"items"`
 }
 
 type listWorkflowResp struct {

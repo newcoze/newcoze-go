@@ -28,7 +28,6 @@ func TestDatasets(t *testing.T) {
 							DatasetID:       "1000001",
 							Name:            "FAQ",
 							Description:     "faq desc",
-							IconURI:         "",
 							LatestVersion:   "v1.0.2",
 							LatestReleaseID: "8001",
 							DocCount:        3,
@@ -173,5 +172,25 @@ func TestDatasets(t *testing.T) {
 		_, err = ds.ListVersions(context.Background(), &ListDatasetVersionsReq{DatasetID: "abc/123"})
 		require.Error(t, err)
 		assert.Equal(t, 1, calls)
+	})
+
+	t.Run("list datasets pagination uses has_more and total_count", func(t *testing.T) {
+		ds := newDatasets(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+			return mockResponse(http.StatusOK, &listDatasetsResp{
+				Data: &ListDatasetsResp{
+					TotalCount: 2,
+					HasMore:    false,
+					DatasetList: []*Dataset{
+						{DatasetID: "1", Name: "d1"},
+						{DatasetID: "2", Name: "d2"},
+					},
+				},
+			})
+		})))
+
+		pager, err := ds.List(context.Background(), &ListDatasetsReq{PageNum: 1, PageSize: 2})
+		require.NoError(t, err)
+		assert.Equal(t, 2, pager.Total())
+		assert.False(t, pager.HasMore())
 	})
 }

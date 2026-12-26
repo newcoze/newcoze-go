@@ -48,7 +48,7 @@ client := newcoze.NewAPI(auth, os.Getenv("NEWCOZE_API_BASE"))
 | `newcoze.WithHttpClient(client)` | Use a custom `http.Client` (timeouts, proxies, TLS). |
 | `newcoze.WithLogLevel(level)` | Set the log level (`LogLevelTrace` … `LogLevelError`). |
 | `newcoze.WithLogger(logger)` | Plug in a custom `Logger` implementation. |
-| `newcoze.WithEnableLogID(true)` | Forward the `K_LOGID` context value as the `X-Tt-Logid` header. |
+| `newcoze.WithEnableLogID(true)` | Forward the `K_LOGID` context value as the `X-Log-ID` header. |
 | `newcoze.WithHeaders(headers)` | Add default headers to every request. |
 
 ## Error Handling

@@ -20,7 +20,7 @@ func (m *mockAuth) Token(ctx context.Context) (string, error) {
 func TestNewAPI(t *testing.T) {
 	as := assert.New(t)
 	t.Run("base url is required", func(t *testing.T) {
-		auth := &mockAuth{token: "ncz_test_token"}
+		auth := &mockAuth{token: "sk-test_token"}
 		api := NewAPI(auth, "")
 
 		as.Equal("", api.baseURL)
@@ -32,7 +32,7 @@ func TestNewAPI(t *testing.T) {
 	})
 
 	t.Run("custom options", func(t *testing.T) {
-		auth := &mockAuth{token: "ncz_test_token"}
+		auth := &mockAuth{token: "sk-test_token"}
 		customURL := "https://custom.newcoze.local"
 		customClient := &http.Client{Timeout: 30}
 		customLogger := &mockLogger{}
@@ -50,7 +50,7 @@ func TestNewAPI(t *testing.T) {
 	})
 
 	t.Run("trailing slash is trimmed", func(t *testing.T) {
-		auth := &mockAuth{token: "ncz_test_token"}
+		auth := &mockAuth{token: "sk-test_token"}
 		api := NewAPI(auth, "https://custom.newcoze.local/")
 		as.Equal("https://custom.newcoze.local", api.baseURL)
 	})
