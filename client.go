@@ -13,13 +13,14 @@ type API struct {
 }
 
 type clientOption struct {
-	baseURL     string
-	client      HTTPClient
-	logLevel    LogLevel
-	logger      Logger
-	auth        Auth
-	enableLogID bool
-	headers     http.Header
+	baseURL      string
+	client       HTTPClient
+	logLevel     LogLevel
+	logger       Logger
+	auth         Auth
+	enableLogID  bool
+	headers      http.Header
+	raiseOnError *bool
 }
 
 type Option func(*clientOption)
@@ -54,6 +55,15 @@ func WithEnableLogID(enableLogID bool) Option {
 func WithHeaders(headers http.Header) Option {
 	return func(opt *clientOption) {
 		opt.headers = headers
+	}
+}
+
+// WithRaiseOnError controls whether streaming methods return/emit an error on SSE Error events.
+// It defaults to true; pass false (either to NewAPI or to a stream method call) to receive Error
+// events as regular stream items instead.
+func WithRaiseOnError(raiseOnError bool) Option {
+	return func(opt *clientOption) {
+		opt.raiseOnError = &raiseOnError
 	}
 }
 

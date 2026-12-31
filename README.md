@@ -25,7 +25,7 @@ auth := newcoze.NewTokenAuth(os.Getenv("NEWCOZE_API_TOKEN"))
 client := newcoze.NewAPI(auth, os.Getenv("NEWCOZE_API_BASE"))
 ```
 
-## Supported Endpoints (11)
+## Supported Endpoints (12)
 
 | Endpoint | Method |
 |---|---|
@@ -40,6 +40,7 @@ client := newcoze.NewAPI(auth, os.Getenv("NEWCOZE_API_BASE"))
 | `POST /v1/workflows/chat/clear` | `client.Workflows.Chat.Clear` |
 | `GET /v1/datasets` | `client.Datasets.List` |
 | `POST /v1/datasets/retrieval` | `client.Datasets.Retrieve` |
+| `GET /v1/datasets/:dataset_id/versions` | `client.Datasets.ListVersions` |
 
 ## Client Options
 
@@ -50,10 +51,12 @@ client := newcoze.NewAPI(auth, os.Getenv("NEWCOZE_API_BASE"))
 | `newcoze.WithLogger(logger)` | Plug in a custom `Logger` implementation. |
 | `newcoze.WithEnableLogID(true)` | Forward the `K_LOGID` context value as the `X-Log-ID` header. |
 | `newcoze.WithHeaders(headers)` | Add default headers to every request. |
+| `newcoze.WithRaiseOnError(false)` | Emit SSE `Error`/`error` events as stream items instead of returning `*newcoze.Error` from `Recv()` (default `true`). |
 
 ## Error Handling
 
-Business failures are returned as `*newcoze.Error` (carrying `Code`, `Message` and `LogID`):
+Business failures, local parameter validation errors, and pre-stream HTTP errors are returned as
+`*newcoze.Error` (carrying `Code`, `Message` and `LogID`), so `errors.As` works for both local and remote failures:
 
 ```go
 if _, err := client.Workflows.Retrieve(ctx, req); err != nil {
@@ -61,6 +64,18 @@ if _, err := client.Workflows.Retrieve(ctx, req); err != nil {
         fmt.Println(apiErr.Code, apiErr.Message, apiErr.LogID)
     }
 }
+```
+
+### Streaming errors (`raiseOnError` defaults to `true`)
+
+Streaming methods (`Runs.Stream`, `Runs.StreamResume`, `Chat.Stream`) treat an SSE `Error` event
+(or chat `error` event) emitted after the stream starts as a **failure**: `Recv()` returns a non-nil
+`*newcoze.Error` with the event's `error_code`/`code`, `error_message`/`msg` and response logid.
+Pass `newcoze.WithRaiseOnError(false)` to `Stream`/`StreamResume`/`Chat.Stream` (or to `NewAPI` for
+client-wide default) to yield the Error event as a normal stream item instead:
+
+```go
+st, err := client.Workflows.Runs.Stream(ctx, req, newcoze.WithRaiseOnError(false))
 ```
 
 ## Examples

@@ -2,7 +2,6 @@ package newcoze
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -54,13 +53,13 @@ func (r *datasets) List(ctx context.Context, req *ListDatasetsReq) (NumberPaged[
 // Retrieve performs Dify-compatible RAG retrieval with Newcoze release version pinning (POST /v1/datasets/retrieval).
 func (r *datasets) Retrieve(ctx context.Context, req *RetrieveDatasetsReq) (*RetrieveDatasetsResp, error) {
 	if req == nil || strings.TrimSpace(req.KnowledgeID) == "" {
-		return nil, errors.New("newcoze: RetrieveDatasetsReq.knowledge_id is required")
+		return nil, NewError(CodeInvalidParameter, "newcoze: RetrieveDatasetsReq.knowledge_id is required", "")
 	}
 	if strings.TrimSpace(req.Query) == "" {
-		return nil, errors.New("newcoze: RetrieveDatasetsReq.query is required")
+		return nil, NewError(CodeInvalidParameter, "newcoze: RetrieveDatasetsReq.query is required", "")
 	}
 	if strings.TrimSpace(req.Version) == "draft" {
-		return nil, errors.New("newcoze: version 'draft' is not allowed in OpenAPI retrieval")
+		return nil, NewError(CodeInvalidParameter, "newcoze: version 'draft' is not allowed in OpenAPI retrieval", "")
 	}
 	request := &RawRequestReq{
 		Method: http.MethodPost,
@@ -79,7 +78,7 @@ func (r *datasets) Retrieve(ctx context.Context, req *RetrieveDatasetsReq) (*Ret
 // ListVersions lists active released versions of a dataset (GET /v1/datasets/:dataset_id/versions).
 func (r *datasets) ListVersions(ctx context.Context, req *ListDatasetVersionsReq) (*ListDatasetVersionsResp, error) {
 	if req == nil || req.DatasetID == "" || strings.Trim(req.DatasetID, "0123456789") != "" {
-		return nil, errors.New("newcoze: ListDatasetVersionsReq.dataset_id must be a numeric string")
+		return nil, NewError(CodeInvalidParameter, "newcoze: ListDatasetVersionsReq.dataset_id must be a numeric string", "")
 	}
 	if req.PageNum <= 0 {
 		req.PageNum = 1
@@ -164,6 +163,28 @@ type RetrieveDatasetsResp struct {
 	Version      string             `json:"version"`
 	ReleaseID    string             `json:"release_id,omitempty"`
 	ManifestHash string             `json:"manifest_hash,omitempty"`
+}
+
+// LogID returns the request log ID, resolving the embedded baseResponse/baseModel promotion.
+func (r *RetrieveDatasetsResp) LogID() string {
+	if r == nil {
+		return ""
+	}
+	if r.baseResponse.HTTPResponse != nil {
+		return r.baseResponse.HTTPResponse.LogID()
+	}
+	return r.baseModel.LogID()
+}
+
+// Response returns the HTTP response metadata associated with this result.
+func (r *RetrieveDatasetsResp) Response() HTTPResponse {
+	if r == nil {
+		return nil
+	}
+	if r.baseResponse.HTTPResponse != nil {
+		return r.baseResponse.HTTPResponse
+	}
+	return r.baseModel.Response()
 }
 
 type DatasetVersion struct {

@@ -19,6 +19,9 @@ type httpResponse struct {
 }
 
 func (r *httpResponse) LogID() string {
+	if r == nil {
+		return ""
+	}
 	if r.logid == "" {
 		r.logid = r.Header.Get(httpLogIDKey)
 	}
@@ -52,6 +55,9 @@ func (r *baseResponse) GetMsg() string {
 }
 
 func (r *baseResponse) LogID() string {
+	if r == nil || r.HTTPResponse == nil {
+		return ""
+	}
 	return r.HTTPResponse.LogID()
 }
 
@@ -76,6 +82,9 @@ func (r *baseModel) Response() HTTPResponse {
 }
 
 func (r *baseModel) LogID() string {
+	if r == nil || r.httpResponse == nil {
+		return ""
+	}
 	return r.httpResponse.LogID()
 }
 

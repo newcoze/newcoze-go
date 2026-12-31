@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -29,7 +31,9 @@ func (r *workflowRuns) Create(ctx context.Context, req *RunWorkflowsReq) (*RunWo
 }
 
 // Stream runs a workflow with SSE streaming response (POST /v1/workflows/stream_run).
-func (r *workflowRuns) Stream(ctx context.Context, req *RunWorkflowsReq) (Stream[WorkflowEvent], error) {
+// By default, encountering an SSE Error event causes Recv to return a non-nil *Error;
+// pass WithRaiseOnError(false) to receive Error events as regular stream items instead.
+func (r *workflowRuns) Stream(ctx context.Context, req *RunWorkflowsReq, opts ...Option) (Stream[WorkflowEvent], error) {
 	request := &RawRequestReq{
 		Method: http.MethodPost,
 		URL:    "/v1/workflows/stream_run",
@@ -40,7 +44,7 @@ func (r *workflowRuns) Stream(ctx context.Context, req *RunWorkflowsReq) (Stream
 	if err != nil {
 		return nil, err
 	}
-	return newStream(ctx, r.client, response.HTTPResponse, parseWorkflowEvent), nil
+	return newStream(ctx, r.client, response.HTTPResponse, parseWorkflowEvent, opts...), nil
 }
 
 // Resume resumes an interrupted workflow non-streaming (POST /v1/workflows/resume).
@@ -63,7 +67,9 @@ func (r *workflowRuns) Resume(ctx context.Context, req *ResumeRunWorkflowsReq) (
 }
 
 // StreamResume resumes an interrupted workflow with SSE streaming response (POST /v1/workflows/stream_resume).
-func (r *workflowRuns) StreamResume(ctx context.Context, req *ResumeRunWorkflowsReq) (Stream[WorkflowEvent], error) {
+// By default, encountering an SSE Error event causes Recv to return a non-nil *Error;
+// pass WithRaiseOnError(false) to receive Error events as regular stream items instead.
+func (r *workflowRuns) StreamResume(ctx context.Context, req *ResumeRunWorkflowsReq, opts ...Option) (Stream[WorkflowEvent], error) {
 	request := &RawRequestReq{
 		Method: http.MethodPost,
 		URL:    "/v1/workflows/stream_resume",
@@ -74,7 +80,7 @@ func (r *workflowRuns) StreamResume(ctx context.Context, req *ResumeRunWorkflows
 	if err != nil {
 		return nil, err
 	}
-	return newStream(ctx, r.client, response.HTTPResponse, parseWorkflowEvent), nil
+	return newStream(ctx, r.client, response.HTTPResponse, parseWorkflowEvent, opts...), nil
 }
 
 // WorkflowEvent represents an SSE event in a workflow stream.
@@ -100,6 +106,7 @@ type WorkflowEventError struct {
 	ErrorCode    int    `json:"error_code"`
 	ErrorMessage string `json:"error_message"`
 	DebugURL     string `json:"debug_url,omitempty"`
+	LogID        string `json:"logid,omitempty"`
 }
 
 type WorkflowEventInterrupt struct {
@@ -162,37 +169,51 @@ func ParseWorkflowEventInterrupt(data string) (*WorkflowEventInterrupt, error) {
 }
 
 func parseWorkflowEvent(ctx context.Context, core *core, lineBytes []byte, reader *bufio.Reader) (*WorkflowEvent, bool, error) {
-	line := string(lineBytes)
+	line := strings.TrimRight(string(lineBytes), "\r")
+	id := "0"
+	var event string
 	if strings.HasPrefix(line, "id:") {
-		id := strings.TrimSpace(line[3:])
+		id = strings.TrimSpace(line[3:])
 		core.Log(ctx, LogLevelDebug, "receive workflow event, id: %s", id)
-		eventLineRaw, err := reader.ReadString('\n')
+		eventLineRaw, err := readSSELine(reader)
 		if err != nil {
 			return nil, false, err
 		}
-		event := strings.TrimSpace(strings.TrimPrefix(eventLineRaw, "event:"))
-		core.Log(ctx, LogLevelDebug, "receive workflow event, event: %s", event)
-		dataLineRaw, err := reader.ReadString('\n')
-		if err != nil {
-			return nil, false, err
+		if !strings.HasPrefix(eventLineRaw, "event:") {
+			return nil, false, nil
 		}
-		data := strings.TrimSpace(strings.TrimPrefix(dataLineRaw, "data:"))
-		core.Log(ctx, LogLevelDebug, "receive workflow data, data: %s", data)
-
-		eventLine := map[string]string{
-			"id":    id,
-			"event": event,
-			"data":  data,
-		}
-
-		eventData, err := doParseWorkflowEvent(eventLine)
-		if err != nil {
-			return nil, false, err
-		}
-
-		return eventData, eventData.IsDone(), nil
+		event = strings.TrimSpace(strings.TrimPrefix(eventLineRaw, "event:"))
+	} else if strings.HasPrefix(line, "event:") {
+		event = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+	} else {
+		return nil, false, nil
 	}
-	return nil, false, nil
+	core.Log(ctx, LogLevelDebug, "receive workflow event, event: %s", event)
+	dataLineRaw, err := readSSELine(reader)
+	if err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	if !strings.HasPrefix(dataLineRaw, "data:") {
+		return nil, false, nil
+	}
+	data := strings.TrimSpace(strings.TrimPrefix(dataLineRaw, "data:"))
+	core.Log(ctx, LogLevelDebug, "receive workflow data, data: %s", data)
+
+	eventLine := map[string]string{
+		"id":    id,
+		"event": event,
+		"data":  data,
+	}
+
+	eventData, err := doParseWorkflowEvent(eventLine)
+	if err != nil {
+		return nil, false, err
+	}
+
+	return eventData, eventData.IsDone(), nil
 }
 
 func parseWorkflowEventMessage(id int, data string) (*WorkflowEvent, error) {
@@ -222,7 +243,7 @@ func parseWorkflowEventInterrupt(id int, data string) (*WorkflowEvent, error) {
 func parseWorkflowEventError(id int, data string) (*WorkflowEvent, error) {
 	var errorEvent WorkflowEventError
 	if err := json.Unmarshal([]byte(data), &errorEvent); err != nil {
-		return nil, err
+		errorEvent = WorkflowEventError{ErrorMessage: strings.TrimSpace(data)}
 	}
 	return &WorkflowEvent{
 		ID:    id,

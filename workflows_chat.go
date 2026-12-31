@@ -5,12 +5,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 )
 
 // Stream executes a chatflow with SSE streaming response (POST /v1/workflows/chat).
-func (r *workflowsChat) Stream(ctx context.Context, req *WorkflowsChatStreamReq) (Stream[ChatEvent], error) {
+// By default, encountering an SSE error event causes Recv to return a non-nil *Error;
+// pass WithRaiseOnError(false) to receive error events as regular stream items instead.
+func (r *workflowsChat) Stream(ctx context.Context, req *WorkflowsChatStreamReq, opts ...Option) (Stream[ChatEvent], error) {
 	request := &RawRequestReq{
 		Method: http.MethodPost,
 		URL:    "/v1/workflows/chat",
@@ -21,7 +24,7 @@ func (r *workflowsChat) Stream(ctx context.Context, req *WorkflowsChatStreamReq)
 	if err != nil {
 		return nil, err
 	}
-	return newStream(ctx, r.client, response.HTTPResponse, parseChatEvent), nil
+	return newStream(ctx, r.client, response.HTTPResponse, parseChatEvent, opts...), nil
 }
 
 // Clear clears conversation context for a chatflow by creating a new section_id (POST /v1/workflows/chat/clear).
@@ -120,8 +123,10 @@ type Chat struct {
 }
 
 type ChatError struct {
-	Code int    `json:"code"`
-	Msg  string `json:"msg"`
+	Code     int    `json:"code"`
+	Msg      string `json:"msg"`
+	DebugURL string `json:"debug_url,omitempty"`
+	LogID    string `json:"logid,omitempty"`
 }
 
 type WorkflowDebug struct {
@@ -132,6 +137,7 @@ type ChatEvent struct {
 	Event         ChatEventType  `json:"event"`
 	Chat          *Chat          `json:"chat,omitempty"`
 	Message       *Message       `json:"message,omitempty"`
+	Error         *ChatError     `json:"error,omitempty"`
 	WorkflowDebug *WorkflowDebug `json:"workflow_debug,omitempty"`
 }
 
@@ -150,7 +156,30 @@ func doParseChatEvent(eventLine map[string]string) (*ChatEvent, error) {
 		}
 		return &ChatEvent{Event: eventType}, nil
 	case ChatEventError:
-		return nil, errors.New(data)
+		type chatErrorPayload struct {
+			Code         int    `json:"code"`
+			Msg          string `json:"msg"`
+			ErrorCode    int    `json:"error_code"`
+			ErrorMessage string `json:"error_message"`
+			DebugURL     string `json:"debug_url"`
+			LogID        string `json:"logid"`
+		}
+		var payload chatErrorPayload
+		if err := json.Unmarshal([]byte(data), &payload); err != nil {
+			payload = chatErrorPayload{Msg: strings.TrimSpace(data)}
+		}
+		code := payload.Code
+		if code == 0 && payload.ErrorCode != 0 {
+			code = payload.ErrorCode
+		}
+		msg := payload.Msg
+		if msg == "" {
+			msg = payload.ErrorMessage
+		}
+		return &ChatEvent{
+			Event: eventType,
+			Error: &ChatError{Code: code, Msg: msg, DebugURL: payload.DebugURL, LogID: payload.LogID},
+		}, nil
 	case ChatEventConversationMessageDelta, ChatEventConversationMessageCompleted:
 		message := &Message{}
 		if err := json.Unmarshal([]byte(data), message); err != nil {
@@ -178,13 +207,19 @@ type workflowsChatResp struct {
 }
 
 func parseChatEvent(ctx context.Context, core *core, lineBytes []byte, reader *bufio.Reader) (*ChatEvent, bool, error) {
-	line := string(lineBytes)
+	line := strings.TrimRight(string(lineBytes), "\r")
 	if strings.HasPrefix(line, "event:") {
 		event := strings.TrimSpace(strings.TrimPrefix(line, "event:"))
 		core.Log(ctx, LogLevelDebug, "receive chat event, event: %s", event)
-		dataLine, err := reader.ReadString('\n')
+		dataLine, err := readSSELine(reader)
 		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil, false, nil
+			}
 			return nil, false, err
+		}
+		if !strings.HasPrefix(dataLine, "data:") {
+			return nil, false, nil
 		}
 		data := strings.TrimSpace(strings.TrimPrefix(dataLine, "data:"))
 		core.Log(ctx, LogLevelDebug, "receive chat event, data: %s", data)
@@ -196,7 +231,7 @@ func parseChatEvent(ctx context.Context, core *core, lineBytes []byte, reader *b
 		if err != nil {
 			return nil, false, err
 		}
-		return eventData, eventData.IsDone(), nil
+		return eventData, eventData.Event == ChatEventDone, nil
 	}
 	return nil, false, nil
 }

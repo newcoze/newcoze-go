@@ -83,26 +83,73 @@ func (r *core) rawRequest(ctx context.Context, req *RawRequestReq, resp interfac
 	}
 
 	// 5. response
-	if code != 0 {
-		return NewError(int(code), msg, logID)
-	}
-	if statusCode >= http.StatusBadRequest {
-		errMsg := msg
-		if errMsg == "" {
-			errMsg = http.StatusText(statusCode)
+	if statusCode < http.StatusOK || statusCode >= http.StatusMultipleChoices {
+		errCode, errMsg, detailLogID := parseErrorEnvelope(respContent)
+		if errCode == 0 {
+			errCode = statusCode
 		}
-		return NewError(statusCode, errMsg, logID)
+		if errMsg == "" {
+			errMsg = strings.TrimSpace(respContent)
+			if errMsg == "" || strings.HasPrefix(errMsg, "{") {
+				errMsg = http.StatusText(statusCode)
+			}
+			if len(errMsg) > 512 {
+				errMsg = errMsg[:512]
+			}
+		}
+		if logID == "" {
+			logID = detailLogID
+		}
+		return NewError(errCode, errMsg, logID)
+	}
+	if code != 0 {
+		if logID == "" {
+			_, _, logID = parseErrorEnvelope(respContent)
+		}
+		return NewError(int(code), msg, logID)
 	}
 
 	return nil
+}
+
+func parseErrorEnvelope(body string) (code int, msg, logID string) {
+	if strings.TrimSpace(body) == "" {
+		return 0, "", ""
+	}
+	var envelope struct {
+		Code      int    `json:"code"`
+		Msg       string `json:"msg"`
+		ErrorCode int    `json:"error_code"`
+		ErrorMsg  string `json:"error_msg"`
+		Detail    *struct {
+			LogID string `json:"logid"`
+		} `json:"detail"`
+	}
+	if err := json.Unmarshal([]byte(body), &envelope); err != nil {
+		return 0, "", ""
+	}
+	code = envelope.Code
+	if code == 0 && envelope.ErrorCode != 0 {
+		code = envelope.ErrorCode
+	}
+	msg = envelope.Msg
+	if msg == "" {
+		msg = envelope.ErrorMsg
+	}
+	if envelope.Detail != nil {
+		logID = envelope.Detail.LogID
+	}
+	return code, msg, logID
 }
 
 // 把可读的 RawRequestReq ，解析为 http 请求的参数 rawHttpRequestParam
 func (r *core) parseRawHttpRequest(ctx context.Context, req *RawRequestReq) (*rawHttpRequest, error) {
 	// 0 init
 	if r.baseURL == "" {
-		return nil, errors.New(
+		return nil, NewError(
+			CodeInvalidParameter,
 			"base url is required, please set it when creating the client: newcoze.NewAPI(auth, baseURL)",
+			"",
 		)
 	}
 	rawHttpReq := &rawHttpRequest{
@@ -145,6 +192,20 @@ func (r *core) doRequest(ctx context.Context, rawHttpReq *rawHttpRequest, realRe
 		return resp, "", err
 	}
 
+	// Non-2xx responses carry a JSON error envelope regardless of the requested endpoint type.
+	// Read and close the body here so the caller can build a structured *Error from code/msg/logid.
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		if resp.Body == nil {
+			return resp, "", nil
+		}
+		bs, readErr := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if readErr != nil {
+			return resp, "", readErr
+		}
+		return resp, string(bs), nil
+	}
+
 	contentType := resp.Header.Get("Content-Type")
 
 	switch {
@@ -157,6 +218,9 @@ func (r *core) doRequest(ctx context.Context, rawHttpReq *rawHttpRequest, realRe
 		respContent, err := r.parseStreamResponse(resp, realResponse)
 		return resp, respContent, err
 	default:
+		if resp.Body != nil {
+			_ = resp.Body.Close()
+		}
 		return resp, "", fmt.Errorf("unexpected content type: %s", contentType)
 	}
 }

@@ -5,6 +5,11 @@ import (
 	"fmt"
 )
 
+const (
+	// CodeInvalidParameter is used for client-side parameter validation failures.
+	CodeInvalidParameter = 400
+)
+
 type Error struct {
 	Code    int
 	Message string
