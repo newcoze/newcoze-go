@@ -522,3 +522,121 @@ func TestWorkflowSSEErrorAliasesAndStringCode(t *testing.T) {
 		})
 	}
 }
+
+func TestHTTPParseErrorEnvelopeFlexCodeAndAliases(t *testing.T) {
+	cases := []struct {
+		name      string
+		status    int
+		body      string
+		wantCode  int
+		wantMsg   string
+		wantLogID string
+	}{
+		{
+			name:      "string code with message alias",
+			status:    http.StatusBadRequest,
+			body:      `{"code":"4100","message":"string code bad param","detail":{"logid":"lg-http-1"}}`,
+			wantCode:  4100,
+			wantMsg:   "string code bad param",
+			wantLogID: "lg-http-1",
+		},
+		{
+			name:      "string error_code with error_message alias",
+			status:    http.StatusUnprocessableEntity,
+			body:      `{"error_code":"4201","error_message":"alias error_message","logid":"lg-http-2"}`,
+			wantCode:  4201,
+			wantMsg:   "alias error_message",
+			wantLogID: "lg-http-2",
+		},
+		{
+			name:     "int error_code with error_msg alias",
+			status:   http.StatusBadRequest,
+			body:     `{"error_code":4202,"error_msg":"alias error_msg"}`,
+			wantCode: 4202,
+			wantMsg:  "alias error_msg",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			runs := newWorkflowRun(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: tc.status,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(tc.body)),
+				}, nil
+			})))
+			_, err := runs.Create(context.Background(), &RunWorkflowsReq{WorkflowID: "wf-1"})
+			require.Error(t, err)
+			var apiErr *Error
+			require.True(t, errors.As(err, &apiErr))
+			assert.Equal(t, tc.wantCode, apiErr.Code)
+			assert.Equal(t, tc.wantMsg, apiErr.Message)
+			if tc.wantLogID != "" {
+				assert.Equal(t, tc.wantLogID, apiErr.LogID)
+			}
+		})
+	}
+}
+
+func TestChatSSEErrorFlexCodeAndAliases(t *testing.T) {
+	cases := []struct {
+		name      string
+		data      string
+		wantCode  int
+		wantMsg   string
+		wantLogID string
+	}{
+		{
+			name:      "string code with message alias and detail logid",
+			data:      `{"code":"4100","message":"chat string code","detail":{"logid":"chat-det-1"}}`,
+			wantCode:  4100,
+			wantMsg:   "chat string code",
+			wantLogID: "chat-det-1",
+		},
+		{
+			name:      "string error_code with error_message alias",
+			data:      `{"error_code":"4200","error_message":"chat str error_code","logid":"chat-top-2"}`,
+			wantCode:  4200,
+			wantMsg:   "chat str error_code",
+			wantLogID: "chat-top-2",
+		},
+		{
+			name:     "int error_code with error_message",
+			data:     `{"error_code":4300,"error_message":"chat int error_code"}`,
+			wantCode: 4300,
+			wantMsg:  "chat int error_code",
+		},
+		{
+			name:     "non-json raw data fallback",
+			data:     `plain chat error`,
+			wantCode: -1,
+			wantMsg:  "plain chat error",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sse := "event: error\ndata: " + tc.data + "\n\n"
+			ch := newWorkflowsChat(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+					Body:       io.NopCloser(strings.NewReader(sse)),
+				}, nil
+			})))
+			st, err := ch.Stream(context.Background(), &WorkflowsChatStreamReq{WorkflowID: "wf-c"})
+			require.NoError(t, err)
+			defer st.Close()
+			_, err = st.Recv()
+			require.Error(t, err)
+			var apiErr *Error
+			require.True(t, errors.As(err, &apiErr))
+			assert.Equal(t, tc.wantCode, apiErr.Code)
+			assert.Equal(t, tc.wantMsg, apiErr.Message)
+			if tc.wantLogID != "" {
+				assert.Equal(t, tc.wantLogID, apiErr.LogID)
+			}
+		})
+	}
+}

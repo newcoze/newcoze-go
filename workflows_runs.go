@@ -152,29 +152,12 @@ type ResumeRunWorkflowsReq struct {
 	InterruptType int    `json:"interrupt_type"`
 }
 
-func parseFlexInt(raw json.RawMessage) (int, bool) {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "null" {
-		return 0, false
-	}
-	var n int
-	if err := json.Unmarshal([]byte(trimmed), &n); err == nil {
-		return n, true
-	}
-	var s string
-	if err := json.Unmarshal([]byte(trimmed), &s); err == nil {
-		if parsed, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
-			return parsed, true
-		}
-	}
-	return 0, false
-}
-
 func ParseWorkflowEventError(data string) (*WorkflowEventError, error) {
 	var raw struct {
 		ErrorCode    json.RawMessage `json:"error_code"`
 		Code         json.RawMessage `json:"code"`
 		ErrorMessage string          `json:"error_message"`
+		ErrorMsg     string          `json:"error_msg"`
 		Msg          string          `json:"msg"`
 		Message      string          `json:"message"`
 		DebugURL     string          `json:"debug_url"`
@@ -193,6 +176,9 @@ func ParseWorkflowEventError(data string) (*WorkflowEventError, error) {
 		}
 	}
 	msg := raw.ErrorMessage
+	if msg == "" {
+		msg = raw.ErrorMsg
+	}
 	if msg == "" {
 		msg = raw.Msg
 	}

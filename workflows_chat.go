@@ -140,6 +140,51 @@ type ChatEvent struct {
 	WorkflowDebug *WorkflowDebug `json:"workflow_debug,omitempty"`
 }
 
+func parseChatError(data string) *ChatError {
+	var payload struct {
+		Code         json.RawMessage `json:"code"`
+		ErrorCode    json.RawMessage `json:"error_code"`
+		Msg          string          `json:"msg"`
+		ErrorMessage string          `json:"error_message"`
+		ErrorMsg     string          `json:"error_msg"`
+		Message      string          `json:"message"`
+		DebugURL     string          `json:"debug_url"`
+		LogID        string          `json:"logid"`
+		Detail       *struct {
+			LogID string `json:"logid"`
+		} `json:"detail"`
+	}
+	if err := json.Unmarshal([]byte(data), &payload); err != nil {
+		return &ChatError{Msg: strings.TrimSpace(data)}
+	}
+	code, ok := parseFlexInt(payload.Code)
+	if !ok || code == 0 {
+		if alt, altOK := parseFlexInt(payload.ErrorCode); altOK && (alt != 0 || !ok) {
+			code = alt
+		}
+	}
+	msg := payload.Msg
+	if msg == "" {
+		msg = payload.ErrorMessage
+	}
+	if msg == "" {
+		msg = payload.ErrorMsg
+	}
+	if msg == "" {
+		msg = payload.Message
+	}
+	logID := payload.LogID
+	if logID == "" && payload.Detail != nil {
+		logID = payload.Detail.LogID
+	}
+	return &ChatError{
+		Code:     code,
+		Msg:      msg,
+		DebugURL: payload.DebugURL,
+		LogID:    logID,
+	}
+}
+
 func doParseChatEvent(eventLine map[string]string) (*ChatEvent, error) {
 	eventType := ChatEventType(eventLine["event"])
 	data := eventLine["data"]
@@ -155,29 +200,9 @@ func doParseChatEvent(eventLine map[string]string) (*ChatEvent, error) {
 		}
 		return &ChatEvent{Event: eventType}, nil
 	case ChatEventError:
-		type chatErrorPayload struct {
-			Code         int    `json:"code"`
-			Msg          string `json:"msg"`
-			ErrorCode    int    `json:"error_code"`
-			ErrorMessage string `json:"error_message"`
-			DebugURL     string `json:"debug_url"`
-			LogID        string `json:"logid"`
-		}
-		var payload chatErrorPayload
-		if err := json.Unmarshal([]byte(data), &payload); err != nil {
-			payload = chatErrorPayload{Msg: strings.TrimSpace(data)}
-		}
-		code := payload.Code
-		if code == 0 && payload.ErrorCode != 0 {
-			code = payload.ErrorCode
-		}
-		msg := payload.Msg
-		if msg == "" {
-			msg = payload.ErrorMessage
-		}
 		return &ChatEvent{
 			Event: eventType,
-			Error: &ChatError{Code: code, Msg: msg, DebugURL: payload.DebugURL, LogID: payload.LogID},
+			Error: parseChatError(data),
 		}, nil
 	case ChatEventConversationMessageDelta, ChatEventConversationMessageCompleted:
 		message := &Message{}

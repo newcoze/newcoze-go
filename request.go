@@ -121,31 +121,62 @@ func (r *core) rawRequest(ctx context.Context, req *RawRequestReq, resp interfac
 	return nil
 }
 
+func parseFlexInt(raw json.RawMessage) (int, bool) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return 0, false
+	}
+	var n int
+	if err := json.Unmarshal([]byte(trimmed), &n); err == nil {
+		return n, true
+	}
+	var s string
+	if err := json.Unmarshal([]byte(trimmed), &s); err == nil {
+		if parsed, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
+			return parsed, true
+		}
+	}
+	return 0, false
+}
+
 func parseErrorEnvelope(body string) (code int, msg, logID string) {
 	if strings.TrimSpace(body) == "" {
 		return 0, "", ""
 	}
 	var envelope struct {
-		Code      int    `json:"code"`
-		Msg       string `json:"msg"`
-		ErrorCode int    `json:"error_code"`
-		ErrorMsg  string `json:"error_msg"`
-		Detail    *struct {
+		Code         json.RawMessage `json:"code"`
+		Msg          string          `json:"msg"`
+		ErrorCode    json.RawMessage `json:"error_code"`
+		ErrorMsg     string          `json:"error_msg"`
+		ErrorMessage string          `json:"error_message"`
+		Message      string          `json:"message"`
+		LogID        string          `json:"logid"`
+		Detail       *struct {
 			LogID string `json:"logid"`
 		} `json:"detail"`
 	}
 	if err := json.Unmarshal([]byte(body), &envelope); err != nil {
 		return 0, "", ""
 	}
-	code = envelope.Code
-	if code == 0 && envelope.ErrorCode != 0 {
-		code = envelope.ErrorCode
+	c, ok := parseFlexInt(envelope.Code)
+	if !ok || c == 0 {
+		if alt, altOK := parseFlexInt(envelope.ErrorCode); altOK && (alt != 0 || !ok) {
+			c = alt
+		}
 	}
+	code = c
 	msg = envelope.Msg
 	if msg == "" {
 		msg = envelope.ErrorMsg
 	}
-	if envelope.Detail != nil {
+	if msg == "" {
+		msg = envelope.ErrorMessage
+	}
+	if msg == "" {
+		msg = envelope.Message
+	}
+	logID = envelope.LogID
+	if logID == "" && envelope.Detail != nil {
 		logID = envelope.Detail.LogID
 	}
 	return code, msg, logID

@@ -3,7 +3,6 @@ package newcoze
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -226,18 +225,16 @@ func (s *streamReader[T]) checkRespErr() error {
 			logger.Warnf(s.ctx, "Error reading response body: %v", err)
 			return err
 		}
-		baseResp := &baseResponse{}
-		_ = json.Unmarshal(respStr, baseResp)
-		if baseResp.Code != 0 {
+		code, msg, detailLogID := parseErrorEnvelope(string(respStr))
+		if code != 0 {
 			logID := s.httpResponse.LogID()
 			if logID == "" {
-				_, _, logID = parseErrorEnvelope(string(respStr))
+				logID = detailLogID
 			}
 			logger.Warnf(s.ctx, "request failed, body=%s, log_id=%s", string(respStr), logID)
-			return NewError(baseResp.Code, baseResp.Msg, logID)
+			return NewError(code, msg, logID)
 		}
 		if s.response.StatusCode < http.StatusOK || s.response.StatusCode >= http.StatusMultipleChoices {
-			code, msg, detailLogID := parseErrorEnvelope(string(respStr))
 			if code == 0 {
 				code = s.response.StatusCode
 			}
