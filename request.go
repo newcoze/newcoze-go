@@ -67,9 +67,34 @@ func (r *core) rawRequest(ctx context.Context, req *RawRequestReq, resp interfac
 		return err
 	}
 	code, msg := getCodeMsg(resp)
+	isNon2xx := statusCode < http.StatusOK || statusCode >= http.StatusMultipleChoices
+	var non2xxErrCode int
+	var non2xxErrMsg string
+	if isNon2xx {
+		errCode, errMsg, detailLogID := parseErrorEnvelope(respContent)
+		if errCode == 0 {
+			errCode = statusCode
+		}
+		if errMsg == "" {
+			errMsg = strings.TrimSpace(respContent)
+			if errMsg == "" || strings.HasPrefix(errMsg, "{") {
+				errMsg = http.StatusText(statusCode)
+			}
+			if runes := []rune(errMsg); len(runes) > 512 {
+				errMsg = string(runes[:512])
+			}
+		}
+		if logID == "" {
+			logID = detailLogID
+		}
+		non2xxErrCode = errCode
+		non2xxErrMsg = errMsg
+		code = int64(errCode)
+		msg = errMsg
+	}
 
 	// 4. response log
-	if statusCode >= http.StatusBadRequest || code != 0 {
+	if isNon2xx || code != 0 {
 		r.Log(ctx, LogLevelError, "[newcoze] %s %s failed, log_id=%s, status=%d, code=%d, msg=%s", rawHttpReq.Method, rawHttpReq.URL, logID, statusCode, code, msg)
 	} else {
 		switch r.logLevel {
@@ -83,24 +108,8 @@ func (r *core) rawRequest(ctx context.Context, req *RawRequestReq, resp interfac
 	}
 
 	// 5. response
-	if statusCode < http.StatusOK || statusCode >= http.StatusMultipleChoices {
-		errCode, errMsg, detailLogID := parseErrorEnvelope(respContent)
-		if errCode == 0 {
-			errCode = statusCode
-		}
-		if errMsg == "" {
-			errMsg = strings.TrimSpace(respContent)
-			if errMsg == "" || strings.HasPrefix(errMsg, "{") {
-				errMsg = http.StatusText(statusCode)
-			}
-			if len(errMsg) > 512 {
-				errMsg = errMsg[:512]
-			}
-		}
-		if logID == "" {
-			logID = detailLogID
-		}
-		return NewError(errCode, errMsg, logID)
+	if isNon2xx {
+		return NewError(non2xxErrCode, non2xxErrMsg, logID)
 	}
 	if code != 0 {
 		if logID == "" {
@@ -276,9 +285,14 @@ func (r *rawHttpRequest) parseHeader(ctx context.Context, ins *core, req *RawReq
 	if len(req.options) > 0 {
 		opt := &clientOption{}
 		for _, o := range req.options {
-			o(opt)
+			if o != nil {
+				o(opt)
+			}
 		}
 		for k, v := range opt.headers {
+			if len(v) == 0 {
+				continue
+			}
 			r.Headers[k] = v[0]
 		}
 	}

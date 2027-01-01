@@ -80,19 +80,17 @@ func (s *streamReader[T]) processLines() (*T, error) {
 		return nil, err
 	}
 	for {
-		line, _, readErr := s.reader.ReadLine()
+		lineStr, readErr := readSSELine(s.reader)
 		if readErr != nil {
+			if errors.Is(readErr, io.EOF) {
+				s.isFinished = true
+			}
 			return nil, readErr
 		}
-
-		if line == nil {
-			s.isFinished = true
-			break
-		}
-		if len(line) == 0 {
+		if lineStr == "" {
 			continue
 		}
-		event, isDone, err := s.processor(s.ctx, s.core, line, s.reader)
+		event, isDone, err := s.processor(s.ctx, s.core, []byte(lineStr), s.reader)
 		if err != nil {
 			return nil, err
 		}
@@ -108,7 +106,49 @@ func (s *streamReader[T]) processLines() (*T, error) {
 		s.isFinished = isDone && !isStreamErrorEvent(any(event))
 		return event, nil
 	}
-	return nil, io.EOF
+}
+
+func readSSEBlock(firstLine []byte, reader *bufio.Reader) (map[string]string, error) {
+	fields := map[string]string{}
+	var dataParts []string
+
+	processField := func(line string) {
+		if strings.HasPrefix(line, ":") {
+			return
+		}
+		switch {
+		case strings.HasPrefix(line, "id:"):
+			fields["id"] = strings.TrimSpace(strings.TrimPrefix(line, "id:"))
+		case strings.HasPrefix(line, "event:"):
+			fields["event"] = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+		case strings.HasPrefix(line, "data:"):
+			dataParts = append(dataParts, strings.TrimSpace(strings.TrimPrefix(line, "data:")))
+		}
+	}
+
+	line := strings.TrimRight(string(firstLine), "\r\n")
+	if line != "" {
+		processField(line)
+	}
+
+	for {
+		nextLine, err := readSSELine(reader)
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, err
+		}
+		if nextLine == "" {
+			break
+		}
+		processField(nextLine)
+	}
+
+	if len(dataParts) > 0 {
+		fields["data"] = strings.Join(dataParts, "\n")
+	}
+	return fields, nil
 }
 
 func readSSELine(reader *bufio.Reader) (string, error) {
@@ -150,6 +190,9 @@ func streamEventError(event any, logID string) error {
 				logID = ev.Error.LogID
 			}
 		}
+		if code == 0 {
+			code = -1
+		}
 		return NewError(code, msg, logID)
 	case *ChatEvent:
 		if ev == nil || ev.Event != ChatEventError {
@@ -165,6 +208,9 @@ func streamEventError(event any, logID string) error {
 			if logID == "" {
 				logID = ev.Error.LogID
 			}
+		}
+		if code == 0 {
+			code = -1
 		}
 		return NewError(code, msg, logID)
 	default:
@@ -183,8 +229,12 @@ func (s *streamReader[T]) checkRespErr() error {
 		baseResp := &baseResponse{}
 		_ = json.Unmarshal(respStr, baseResp)
 		if baseResp.Code != 0 {
-			logger.Warnf(s.ctx, "request failed, body=%s, log_id=%s", string(respStr), s.httpResponse.LogID())
-			return NewError(baseResp.Code, baseResp.Msg, s.httpResponse.LogID())
+			logID := s.httpResponse.LogID()
+			if logID == "" {
+				_, _, logID = parseErrorEnvelope(string(respStr))
+			}
+			logger.Warnf(s.ctx, "request failed, body=%s, log_id=%s", string(respStr), logID)
+			return NewError(baseResp.Code, baseResp.Msg, logID)
 		}
 		if s.response.StatusCode < http.StatusOK || s.response.StatusCode >= http.StatusMultipleChoices {
 			code, msg, detailLogID := parseErrorEnvelope(string(respStr))

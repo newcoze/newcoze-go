@@ -4,8 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"strings"
 )
@@ -15,9 +13,10 @@ import (
 // pass WithRaiseOnError(false) to receive error events as regular stream items instead.
 func (r *workflowsChat) Stream(ctx context.Context, req *WorkflowsChatStreamReq, opts ...Option) (Stream[ChatEvent], error) {
 	request := &RawRequestReq{
-		Method: http.MethodPost,
-		URL:    "/v1/workflows/chat",
-		Body:   req,
+		Method:  http.MethodPost,
+		URL:     "/v1/workflows/chat",
+		Body:    req,
+		options: opts,
 	}
 	response := new(workflowsChatResp)
 	err := r.client.rawRequest(ctx, request, response)
@@ -207,33 +206,27 @@ type workflowsChatResp struct {
 }
 
 func parseChatEvent(ctx context.Context, core *core, lineBytes []byte, reader *bufio.Reader) (*ChatEvent, bool, error) {
-	line := strings.TrimRight(string(lineBytes), "\r")
-	if strings.HasPrefix(line, "event:") {
-		event := strings.TrimSpace(strings.TrimPrefix(line, "event:"))
-		core.Log(ctx, LogLevelDebug, "receive chat event, event: %s", event)
-		dataLine, err := readSSELine(reader)
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil, false, nil
-			}
-			return nil, false, err
-		}
-		if !strings.HasPrefix(dataLine, "data:") {
-			return nil, false, nil
-		}
-		data := strings.TrimSpace(strings.TrimPrefix(dataLine, "data:"))
-		core.Log(ctx, LogLevelDebug, "receive chat event, data: %s", data)
-
-		eventData, err := doParseChatEvent(map[string]string{
-			"event": event,
-			"data":  data,
-		})
-		if err != nil {
-			return nil, false, err
-		}
-		return eventData, eventData.Event == ChatEventDone, nil
+	eventLine, err := readSSEBlock(lineBytes, reader)
+	if err != nil {
+		return nil, false, err
 	}
-	return nil, false, nil
+	event := eventLine["event"]
+	if event == "" {
+		return nil, false, nil
+	}
+	core.Log(ctx, LogLevelDebug, "receive chat event, event: %s", event)
+
+	data, hasData := eventLine["data"]
+	if !hasData && ChatEventType(event) != ChatEventDone && ChatEventType(event) != ChatEventError {
+		return nil, false, nil
+	}
+	core.Log(ctx, LogLevelDebug, "receive chat event, data: %s", data)
+
+	eventData, err := doParseChatEvent(eventLine)
+	if err != nil {
+		return nil, false, err
+	}
+	return eventData, eventData.Event == ChatEventDone, nil
 }
 
 type workflowsChat struct {

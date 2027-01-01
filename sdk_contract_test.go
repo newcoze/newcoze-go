@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -317,4 +318,146 @@ func TestStreamPreHTTPErrorNon2xxJSON(t *testing.T) {
 	require.True(t, errors.As(err, &apiErr))
 	assert.Equal(t, 403, apiErr.Code)
 	assert.Equal(t, "forbidden by gateway", apiErr.Message)
+}
+
+func TestStreamPerCallOptionsForwarded(t *testing.T) {
+	var seenHeaders []string
+	c := newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+		seenHeaders = append(seenHeaders, req.Header.Get("X-Custom-Trace"))
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+			Body:       io.NopCloser(strings.NewReader("event: Done\ndata: {}\n\n")),
+		}, nil
+	}))
+	h := http.Header{"X-Custom-Trace": []string{"trace-123"}}
+
+	st1, err := newWorkflowRun(c).Stream(context.Background(), &RunWorkflowsReq{WorkflowID: "wf"}, WithHeaders(h))
+	require.NoError(t, err)
+	_ = st1.Close()
+
+	st2, err := newWorkflowRun(c).StreamResume(context.Background(), &ResumeRunWorkflowsReq{WorkflowID: "wf"}, WithHeaders(h))
+	require.NoError(t, err)
+	_ = st2.Close()
+
+	st3, err := newWorkflowsChat(c).Stream(context.Background(), &WorkflowsChatStreamReq{WorkflowID: "wf"}, WithHeaders(h))
+	require.NoError(t, err)
+	_ = st3.Close()
+
+	assert.Equal(t, []string{"trace-123", "trace-123", "trace-123"}, seenHeaders)
+}
+
+func TestStreamSSEErrorCodeZeroFallsBackToMinusOne(t *testing.T) {
+	t.Run("workflow Error with code 0", func(t *testing.T) {
+		runs := newWorkflowRun(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader("event: Error\ndata: {\"error_code\":0,\"error_message\":\"zero code\"}\n\n")),
+			}, nil
+		})))
+		st, err := runs.Stream(context.Background(), &RunWorkflowsReq{WorkflowID: "wf"})
+		require.NoError(t, err)
+		defer st.Close()
+		_, err = st.Recv()
+		require.Error(t, err)
+		var apiErr *Error
+		require.True(t, errors.As(err, &apiErr))
+		assert.Equal(t, -1, apiErr.Code)
+		assert.Equal(t, "zero code", apiErr.Message)
+	})
+
+	t.Run("chat error with code 0", func(t *testing.T) {
+		ch := newWorkflowsChat(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader("event: error\ndata: {\"code\":0,\"msg\":\"chat zero\"}\n\n")),
+			}, nil
+		})))
+		st, err := ch.Stream(context.Background(), &WorkflowsChatStreamReq{WorkflowID: "wf"})
+		require.NoError(t, err)
+		defer st.Close()
+		_, err = st.Recv()
+		require.Error(t, err)
+		var apiErr *Error
+		require.True(t, errors.As(err, &apiErr))
+		assert.Equal(t, -1, apiErr.Code)
+		assert.Equal(t, "chat zero", apiErr.Message)
+	})
+}
+
+func TestSSEBlockAccumulationWithCommentsAndInterleavedFields(t *testing.T) {
+	t.Run("workflow SSE comments and retry lines preserved", func(t *testing.T) {
+		body := ": keepalive\n\nretry: 3000\nevent: Message\nid: 7\ndata: {\"content\":\"ok\"}\n\n"
+		runs := newWorkflowRun(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}, nil
+		})))
+		st, err := runs.Stream(context.Background(), &RunWorkflowsReq{WorkflowID: "wf"})
+		require.NoError(t, err)
+		defer st.Close()
+		ev, err := st.Recv()
+		require.NoError(t, err)
+		assert.Equal(t, 7, ev.ID)
+		assert.Equal(t, WorkflowEventTypeMessage, ev.Event)
+		require.NotNil(t, ev.Message)
+		assert.Equal(t, "ok", ev.Message.Content)
+	})
+
+	t.Run("chat SSE comments and id before event", func(t *testing.T) {
+		body := ": comment\nid: 5\nevent: conversation.message.delta\ndata: {\"content\":\"hello\"}\n\n"
+		ch := newWorkflowsChat(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}, nil
+		})))
+		st, err := ch.Stream(context.Background(), &WorkflowsChatStreamReq{WorkflowID: "wf"})
+		require.NoError(t, err)
+		defer st.Close()
+		ev, err := st.Recv()
+		require.NoError(t, err)
+		assert.Equal(t, ChatEventConversationMessageDelta, ev.Event)
+		require.NotNil(t, ev.Message)
+		assert.Equal(t, "hello", ev.Message.Content)
+	})
+}
+
+func TestStreamHTTP200JSONErrorFallbackToDetailLogID(t *testing.T) {
+	st := newStream(context.Background(), newCore(&clientOption{}), &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"code":4000,"msg":"biz error","detail":{"logid":"json-detail-log-99"}}`)),
+	}, parseWorkflowEvent)
+	defer st.Close()
+	_, err := st.Recv()
+	require.Error(t, err)
+	var apiErr *Error
+	require.True(t, errors.As(err, &apiErr))
+	assert.Equal(t, 4000, apiErr.Code)
+	assert.Equal(t, "biz error", apiErr.Message)
+	assert.Equal(t, "json-detail-log-99", apiErr.LogID)
+}
+
+func TestNon2xxUTF8SafeTruncation(t *testing.T) {
+	longUTF8 := strings.Repeat("错误", 300) // 600 runes, 1800 bytes
+	runs := newWorkflowRun(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusBadGateway,
+			Header:     http.Header{"Content-Type": []string{"text/plain; charset=utf-8"}},
+			Body:       io.NopCloser(strings.NewReader(longUTF8)),
+		}, nil
+	})))
+	_, err := runs.Stream(context.Background(), &RunWorkflowsReq{WorkflowID: "wf"})
+	require.Error(t, err)
+	var apiErr *Error
+	require.True(t, errors.As(err, &apiErr))
+	assert.Equal(t, 502, apiErr.Code)
+	assert.True(t, utf8.ValidString(apiErr.Message))
+	assert.Equal(t, 512, len([]rune(apiErr.Message)))
 }

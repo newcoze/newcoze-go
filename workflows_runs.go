@@ -4,8 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -35,9 +33,10 @@ func (r *workflowRuns) Create(ctx context.Context, req *RunWorkflowsReq) (*RunWo
 // pass WithRaiseOnError(false) to receive Error events as regular stream items instead.
 func (r *workflowRuns) Stream(ctx context.Context, req *RunWorkflowsReq, opts ...Option) (Stream[WorkflowEvent], error) {
 	request := &RawRequestReq{
-		Method: http.MethodPost,
-		URL:    "/v1/workflows/stream_run",
-		Body:   req,
+		Method:  http.MethodPost,
+		URL:     "/v1/workflows/stream_run",
+		Body:    req,
+		options: opts,
 	}
 	response := new(runWorkflowsResp)
 	err := r.client.rawRequest(ctx, request, response)
@@ -71,9 +70,10 @@ func (r *workflowRuns) Resume(ctx context.Context, req *ResumeRunWorkflowsReq) (
 // pass WithRaiseOnError(false) to receive Error events as regular stream items instead.
 func (r *workflowRuns) StreamResume(ctx context.Context, req *ResumeRunWorkflowsReq, opts ...Option) (Stream[WorkflowEvent], error) {
 	request := &RawRequestReq{
-		Method: http.MethodPost,
-		URL:    "/v1/workflows/stream_resume",
-		Body:   req,
+		Method:  http.MethodPost,
+		URL:     "/v1/workflows/stream_resume",
+		Body:    req,
+		options: opts,
 	}
 	response := new(runWorkflowsResp)
 	err := r.client.rawRequest(ctx, request, response)
@@ -169,44 +169,24 @@ func ParseWorkflowEventInterrupt(data string) (*WorkflowEventInterrupt, error) {
 }
 
 func parseWorkflowEvent(ctx context.Context, core *core, lineBytes []byte, reader *bufio.Reader) (*WorkflowEvent, bool, error) {
-	line := strings.TrimRight(string(lineBytes), "\r")
-	id := "0"
-	var event string
-	if strings.HasPrefix(line, "id:") {
-		id = strings.TrimSpace(line[3:])
-		core.Log(ctx, LogLevelDebug, "receive workflow event, id: %s", id)
-		eventLineRaw, err := readSSELine(reader)
-		if err != nil {
-			return nil, false, err
-		}
-		if !strings.HasPrefix(eventLineRaw, "event:") {
-			return nil, false, nil
-		}
-		event = strings.TrimSpace(strings.TrimPrefix(eventLineRaw, "event:"))
-	} else if strings.HasPrefix(line, "event:") {
-		event = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
-	} else {
-		return nil, false, nil
-	}
-	core.Log(ctx, LogLevelDebug, "receive workflow event, event: %s", event)
-	dataLineRaw, err := readSSELine(reader)
+	eventLine, err := readSSEBlock(lineBytes, reader)
 	if err != nil {
-		if errors.Is(err, io.EOF) {
-			return nil, false, nil
-		}
 		return nil, false, err
 	}
-	if !strings.HasPrefix(dataLineRaw, "data:") {
+	event := eventLine["event"]
+	if event == "" {
 		return nil, false, nil
 	}
-	data := strings.TrimSpace(strings.TrimPrefix(dataLineRaw, "data:"))
-	core.Log(ctx, LogLevelDebug, "receive workflow data, data: %s", data)
-
-	eventLine := map[string]string{
-		"id":    id,
-		"event": event,
-		"data":  data,
+	if _, hasID := eventLine["id"]; !hasID {
+		eventLine["id"] = "0"
 	}
+	core.Log(ctx, LogLevelDebug, "receive workflow event, id: %s, event: %s", eventLine["id"], event)
+
+	data, hasData := eventLine["data"]
+	if !hasData && WorkflowEventType(event) != WorkflowEventTypePing && WorkflowEventType(event) != WorkflowEventTypeDone && WorkflowEventType(event) != WorkflowEventTypeError {
+		return nil, false, nil
+	}
+	core.Log(ctx, LogLevelDebug, "receive workflow data, data: %s", data)
 
 	eventData, err := doParseWorkflowEvent(eventLine)
 	if err != nil {
