@@ -276,17 +276,53 @@ func (r *core) parseJsonResponse(resp *http.Response, realResponse any) (string,
 	}
 
 	respContent := string(bs)
+	if len(bs) > 0 {
+		if envCode, envMsg, envLogID := parseErrorEnvelope(respContent); envCode != 0 {
+			effectiveLogID, _ := getResponseLogID(resp)
+			if effectiveLogID == "" {
+				effectiveLogID = envLogID
+			}
+			return respContent, NewError(envCode, envMsg, effectiveLogID)
+		}
+	}
 	if realResponse != nil {
 		if len(bs) == 0 && resp.StatusCode >= http.StatusBadRequest {
 			return respContent, fmt.Errorf("request fail: %s", resp.Status)
 		}
 
 		if err = json.Unmarshal(bs, realResponse); err != nil {
+			if normalized, ok := normalizeZeroStringCode(bs); ok {
+				if retryErr := json.Unmarshal(normalized, realResponse); retryErr == nil {
+					return respContent, nil
+				}
+			}
 			return respContent, fmt.Errorf("invalid json: %s, err: %s", bs, err)
 		}
 	}
 
 	return respContent, nil
+}
+
+func normalizeZeroStringCode(bs []byte) ([]byte, bool) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(bs, &m); err != nil {
+		return nil, false
+	}
+	rawCode, exists := m["code"]
+	if !exists {
+		return nil, false
+	}
+	trimmed := strings.TrimSpace(string(rawCode))
+	if !strings.HasPrefix(trimmed, `"`) {
+		return nil, false
+	}
+	if c, ok := parseFlexInt(rawCode); ok && c == 0 {
+		m["code"] = json.RawMessage("0")
+		if out, err := json.Marshal(m); err == nil {
+			return out, true
+		}
+	}
+	return nil, false
 }
 
 func (r *core) parseStreamResponse(resp *http.Response, realResponse any) (string, error) {

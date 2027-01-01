@@ -640,3 +640,35 @@ func TestChatSSEErrorFlexCodeAndAliases(t *testing.T) {
 		})
 	}
 }
+
+func TestHTTP200JSONStringCodeEnvelope(t *testing.T) {
+	t.Run("non-zero string code returns *Error", func(t *testing.T) {
+		runs := newWorkflowRun(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"code":"4000","msg":"bad","detail":{"logid":"lg-200-str"}}`)),
+			}, nil
+		})))
+		_, err := runs.Create(context.Background(), &RunWorkflowsReq{WorkflowID: "wf-1"})
+		require.Error(t, err)
+		var apiErr *Error
+		require.True(t, errors.As(err, &apiErr), "expected *Error, got %T: %v", err, err)
+		assert.Equal(t, 4000, apiErr.Code)
+		assert.Equal(t, "bad", apiErr.Message)
+		assert.Equal(t, "lg-200-str", apiErr.LogID)
+	})
+
+	t.Run("zero string code succeeds", func(t *testing.T) {
+		runs := newWorkflowRun(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"code":"0","msg":"ok","execute_id":"exec-1","data":"{}"}`)),
+			}, nil
+		})))
+		resp, err := runs.Create(context.Background(), &RunWorkflowsReq{WorkflowID: "wf-1"})
+		require.NoError(t, err)
+		assert.Equal(t, "exec-1", resp.ExecuteID)
+	})
+}
