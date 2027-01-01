@@ -152,12 +152,63 @@ type ResumeRunWorkflowsReq struct {
 	InterruptType int    `json:"interrupt_type"`
 }
 
+func parseFlexInt(raw json.RawMessage) (int, bool) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return 0, false
+	}
+	var n int
+	if err := json.Unmarshal([]byte(trimmed), &n); err == nil {
+		return n, true
+	}
+	var s string
+	if err := json.Unmarshal([]byte(trimmed), &s); err == nil {
+		if parsed, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
+			return parsed, true
+		}
+	}
+	return 0, false
+}
+
 func ParseWorkflowEventError(data string) (*WorkflowEventError, error) {
-	var err WorkflowEventError
-	if uErr := json.Unmarshal([]byte(data), &err); uErr != nil {
+	var raw struct {
+		ErrorCode    json.RawMessage `json:"error_code"`
+		Code         json.RawMessage `json:"code"`
+		ErrorMessage string          `json:"error_message"`
+		Msg          string          `json:"msg"`
+		Message      string          `json:"message"`
+		DebugURL     string          `json:"debug_url"`
+		LogID        string          `json:"logid"`
+		Detail       *struct {
+			LogID string `json:"logid"`
+		} `json:"detail"`
+	}
+	if uErr := json.Unmarshal([]byte(data), &raw); uErr != nil {
 		return nil, uErr
 	}
-	return &err, nil
+	code, ok := parseFlexInt(raw.ErrorCode)
+	if !ok || code == 0 {
+		if alt, altOK := parseFlexInt(raw.Code); altOK && (alt != 0 || !ok) {
+			code = alt
+		}
+	}
+	msg := raw.ErrorMessage
+	if msg == "" {
+		msg = raw.Msg
+	}
+	if msg == "" {
+		msg = raw.Message
+	}
+	logID := raw.LogID
+	if logID == "" && raw.Detail != nil {
+		logID = raw.Detail.LogID
+	}
+	return &WorkflowEventError{
+		ErrorCode:    code,
+		ErrorMessage: msg,
+		DebugURL:     raw.DebugURL,
+		LogID:        logID,
+	}, nil
 }
 
 func ParseWorkflowEventInterrupt(data string) (*WorkflowEventInterrupt, error) {
@@ -221,14 +272,14 @@ func parseWorkflowEventInterrupt(id int, data string) (*WorkflowEvent, error) {
 }
 
 func parseWorkflowEventError(id int, data string) (*WorkflowEvent, error) {
-	var errorEvent WorkflowEventError
-	if err := json.Unmarshal([]byte(data), &errorEvent); err != nil {
-		errorEvent = WorkflowEventError{ErrorMessage: strings.TrimSpace(data)}
+	errorEvent, err := ParseWorkflowEventError(data)
+	if err != nil || errorEvent == nil {
+		errorEvent = &WorkflowEventError{ErrorMessage: strings.TrimSpace(data)}
 	}
 	return &WorkflowEvent{
 		ID:    id,
 		Event: WorkflowEventTypeError,
-		Error: &errorEvent,
+		Error: errorEvent,
 	}, nil
 }
 

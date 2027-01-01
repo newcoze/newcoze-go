@@ -461,3 +461,64 @@ func TestNon2xxUTF8SafeTruncation(t *testing.T) {
 	assert.True(t, utf8.ValidString(apiErr.Message))
 	assert.Equal(t, 512, len([]rune(apiErr.Message)))
 }
+
+func TestWorkflowSSEErrorAliasesAndStringCode(t *testing.T) {
+	cases := []struct {
+		name      string
+		data      string
+		wantCode  int
+		wantMsg   string
+		wantLogID string
+	}{
+		{
+			name:     "code and msg aliases",
+			data:     `{"code":4100,"msg":"bad param"}`,
+			wantCode: 4100,
+			wantMsg:  "bad param",
+		},
+		{
+			name:      "string code with message alias and detail logid",
+			data:      `{"code":"4100","message":"bad string code","detail":{"logid":"det-log-1"}}`,
+			wantCode:  4100,
+			wantMsg:   "bad string code",
+			wantLogID: "det-log-1",
+		},
+		{
+			name:     "string error_code",
+			data:     `{"error_code":"4200","error_message":"str error_code"}`,
+			wantCode: 4200,
+			wantMsg:  "str error_code",
+		},
+		{
+			name:     "non-json raw data fallback",
+			data:     `plain gateway error`,
+			wantCode: -1,
+			wantMsg:  "plain gateway error",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sse := "event: Error\ndata: " + tc.data + "\n\n"
+			runs := newWorkflowRun(newCoreWithTransport(newMockTransport(func(req *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+					Body:       io.NopCloser(strings.NewReader(sse)),
+				}, nil
+			})))
+			st, err := runs.Stream(context.Background(), &RunWorkflowsReq{WorkflowID: "wf-alias"})
+			require.NoError(t, err)
+			defer st.Close()
+			_, err = st.Recv()
+			require.Error(t, err)
+			var apiErr *Error
+			require.True(t, errors.As(err, &apiErr))
+			assert.Equal(t, tc.wantCode, apiErr.Code)
+			assert.Equal(t, tc.wantMsg, apiErr.Message)
+			if tc.wantLogID != "" {
+				assert.Equal(t, tc.wantLogID, apiErr.LogID)
+			}
+		})
+	}
+}
